@@ -1,0 +1,5 @@
+Interpolation,Bootstrap,Statut,Max_ecart_bp,ZC_min_%,ZC_max_%,Rugosite_fwd
+cubique naturelle,itératif (défaut),"échec : 1st iteration: failed at 40th alive instrument, pillar April 25th, 205",,,,
+cubique naturelle,global,converge,9.43689570931383e-12,3.3033525670466632,5.480312557919514,7640.81430134588
+convexe-monotone,itératif (défaut),"échec : 3rd iteration: failed at 40th alive instrument, pillar April 25th, 205",,,,
+convexe-monotone,global,converge,0.9716090422624835,0.451984035639863,8.783295706739324,119240.01395728724
