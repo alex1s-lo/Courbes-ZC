@@ -4,6 +4,9 @@ Outil Python qui construit la **courbe zéro-coupon de l'État français** à pa
 (fichiers `EGB_Constits_*.csv`, 52 OAT, du 04 au 10/12/2026) et la compare à une courbe de référence
 (`Curve_1.xlsx`, Reuters `0#FRBMK=` du 04/12/2026).
 
+> 📘 **Documentation complète** (notions, données, formules de chaque méthode, évaluation, résultats,
+> utilisation, architecture) : **[docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)**
+
 **Deux versions indépendantes**, même protocole, résultats comparables :
 
 | | Version maison `zcurve/` | Version QuantLib `zcurve_quantlib/` |
@@ -86,7 +89,7 @@ zcurve_quantlib/          VERSION QUANTLIB (même découpage)
 results/                  sorties de la version maison (RESULTATS.md, figures/, tables/, courbes/)
 results_quantlib/         sorties de la version QuantLib (même structure)
 scripts/comparer_versions.py
-docs/                     METHODES.md, METHODES_QUANTLIB.md, COMPARAISON_VERSIONS.md
+docs/                     DOCUMENTATION.md (doc complète), METHODES.md, METHODES_QUANTLIB.md, COMPARAISON_VERSIONS.md
 tests/                    test_zcurve.py, test_quantlib.py
 ```
 
