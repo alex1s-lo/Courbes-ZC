@@ -6,6 +6,8 @@ Exemples :
     python -m zcurve courbe --fichier data/raw/EGB_Constits_261210.csv --methode svensson --sortie ma_courbe.csv
     python -m zcurve comparer --fichier data/raw/EGB_Constits_261204.csv --reference data/raw/Curve_1.xlsx
     python -m zcurve rapport            # régénère results/ (figures, tableaux, RESULTATS.md)
+    python -m zcurve europe             # analyse des 10 pays -> results/europe/
+    python -m zcurve comparer --pays DE --detail
 """
 from __future__ import annotations
 
@@ -35,7 +37,7 @@ def cmd_courbe(a):
     sub, excl = select(m, a.univers)
     r = methods.fit(a.methode, sub)
     s = r.summary()
-    print(f"Date {m.trade_date:%d/%m/%Y}, règlement {m.settlement:%d/%m/%Y} — {s['n_obligations']} OAT "
+    print(f"{a.pays} — date {m.trade_date:%d/%m/%Y}, règlement {m.settlement:%d/%m/%Y} — {s['n_obligations']} titres "
           f"(univers {a.univers}, {len(excl)} exclue(s))")
     print(f"Méthode {a.methode} : RMSE {s['RMSE_bp']:.2f} bp, max {s['Max_bp']:.2f} bp")
     if r.params:
@@ -53,7 +55,7 @@ def cmd_courbe(a):
 
 def cmd_comparer(a):
     m = load_egb_csv(a.fichier, a.pays)
-    ref = load_reference_curve(a.reference)
+    ref = load_reference_curve(a.reference, a.pays)
     rows = []
     names = [a.methode] if a.methode else list(methods.METHODS)
     for U in ([a.univers] if a.univers else UNIVERSES):
@@ -77,8 +79,13 @@ def cmd_rapport(a):
     print(f"Rapport écrit dans {a.sortie}/RESULTATS.md")
 
 
+def cmd_europe(a):
+    from .europe import build
+    build(a.sortie, a.donnees, a.reference, a.date_ref, loo=not a.sans_loo)
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="zcurve", description="Construction de courbes zéro-coupon OAT")
+    p = argparse.ArgumentParser(prog="zcurve", description="Construction de courbes zéro-coupon d'emprunts d'État (OAT et zone euro)")
     sp = p.add_subparsers(dest="cmd", required=True)
 
     sp.add_parser("methodes", help="liste des méthodes").set_defaults(f=cmd_methodes)
@@ -110,6 +117,14 @@ def main(argv=None):
     r.add_argument("--recommandee", default="smoothing_spline", choices=list(methods.METHODS))
     r.add_argument("--sans-loo", action="store_true", help="saute la validation croisée (plus rapide)")
     r.set_defaults(f=cmd_rapport)
+
+    e = sp.add_parser("europe", help="analyse multi-pays (10 courbes benchmark) -> results/europe/")
+    e.add_argument("--sortie", default="results/europe")
+    e.add_argument("--donnees", default="data/raw")
+    e.add_argument("--reference", default="data/raw/Curve_1.xlsx")
+    e.add_argument("--date-ref", default="2026-12-04")
+    e.add_argument("--sans-loo", action="store_true", help="saute la validation croisée (plus rapide)")
+    e.set_defaults(f=cmd_europe)
 
     a = p.parse_args(argv)
     a.f(a)

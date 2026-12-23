@@ -108,3 +108,80 @@ def test_recommended_within_10bp_on_core(market, ref):
     cmp = ev.compare_to_reference(methods.fit("smoothing_spline", sub).curve, ref, sub)
     core = cmp[cmp.Zone == ev.ZONE_COEUR]
     assert np.abs(core["Ecart_pair_bp"]).max() < 10
+
+
+# ---------------------------------------------------------------- multi-pays (Curve_1 à 10 colonnes)
+PAYS = ["FR", "DE", "IT", "ES", "PT", "AT", "BE", "FI", "IE", "NL"]
+
+
+def test_reference_multi_pays():
+    from zcurve.market import reference_countries
+    assert reference_countries(REF) == PAYS
+    de = load_reference_curve(REF, "DE")
+    assert "0#DEBMK=" in de.attrs["description"] and len(de) == 18   # 40Y, 50Y, 60Y, 95Y absents
+    at = load_reference_curve(REF, "AT")
+    assert at["T"].max() == 95
+
+
+@pytest.mark.parametrize("pays", PAYS)
+def test_conventions_multi_pays(pays):
+    """Échéanciers reconstruits (semestriel, coupons irréguliers, paiements ajustés) : le coupon couru
+    et le rendement du fichier sont reproduits pour chaque pays."""
+    import pandas as pd
+    m = load_egb_csv(DATA, pays)
+    acc = np.abs([b.accrued_model() - b.accrued for b in m.bonds])
+    assert acc.max() < 1e-3
+    raw = pd.read_csv(DATA).set_index("ISIN").loc[m.isins]
+    err = np.minimum(np.abs(m.ytm * 100 - raw.AnnualYield.values),        # FI : colonnes inversées
+                     np.abs(m.ytm * 100 - raw.SemiAnnualYield.values)) * 100
+    assert err.max() < 0.15
+
+
+def test_btp_semestriel_et_coupon_court():
+    m = load_egb_csv(DATA, "IT")
+    assert m.frequency == 2
+    b = next(b for b in m.bonds if b.isin == "IT0005733636")    # émis le 01/10/2026, coupon 1/2 - 1/8
+    assert b.accrual_start is not None and b.first_coupon.isoformat() == "2027-02-01"
+    ds, cf = b.cashflows()
+    assert cf[0] < b.coupon / 2                                  # premier coupon court
+    assert ds[1].month == 8                                      # puis semestriel
+
+
+def test_bund_premier_coupon_long_et_jumeaux_verts():
+    m = load_egb_csv(DATA, "DE")
+    b = next(b for b in m.bonds if b.isin == "DE000BU22155")    # émis le 08/10/2026, échéance 13/12/2028
+    assert b.first_coupon.isoformat() == "2027-12-13"
+    assert b.cashflows()[1][0] > b.coupon                        # coupon long > coupon annuel
+    assert len(m.twins) == 8 and len(load_egb_csv(DATA, "DE", drop_twins=False)) == 66
+
+
+def test_paiements_ajustes_espagne():
+    from zcurve.market import following
+    from datetime import date
+    assert following(date(2028, 4, 30)) == date(2028, 5, 2)     # dimanche -> mardi (1er mai férié)
+    m = load_egb_csv(DATA, "ES")
+    assert m.bonds[0].adjust_payments and not load_egb_csv(DATA, "FR").bonds[0].adjust_payments
+
+
+def test_par_semestriel():
+    c = FunctionCurve(lambda t: np.full_like(np.asarray(t, float), np.log1p(0.04)))
+    # sur une courbe plate à 4 % annuel, le taux pair semestriel exprimé en annuel vaut 4 %
+    assert abs(c.par(7.0, freq=2) - 0.04) < 1e-10
+
+
+def test_filtre_robuste_multi_pays():
+    """Le filtre ne touche ni aux marchés propres ni aux titres très longs autrichiens (défaut de la
+    version McCulloch, qui retirait l'obligation centenaire)."""
+    for pays, n_max in [("ES", 4), ("AT", 0), ("DE", 0), ("FI", 0), ("NL", 0)]:
+        _, ex = select(load_egb_csv(DATA, pays), "filtre")
+        assert len(ex) <= n_max
+        assert all(e["Maturite_ans"] < 25 for e in ex)
+
+
+def test_mcculloch_paiement_ajuste_apres_echeance():
+    """Espagne : le dernier remboursement est payé le jour ouvré suivant l'échéance, après le dernier
+    nœud si celui-ci est placé à l'échéance. La base doit couvrir le dernier flux."""
+    m = load_egb_csv(DATA, "ES")
+    assert m.times.max() > m.maturities.max()
+    r = methods.fit("mcculloch", m)
+    assert r.summary()["Max_bp"] < 15

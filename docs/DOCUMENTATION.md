@@ -1,6 +1,8 @@
 # Documentation complète — Courbes-ZC
 
-Construction de la courbe zéro-coupon de l'État français à partir des prix des OAT.
+Construction de la courbe zéro-coupon de l'État français à partir des prix des OAT, étendue aux
+10 principaux émetteurs souverains de la zone euro (France, Allemagne, Italie, Espagne, Portugal, Autriche,
+Belgique, Finlande, Irlande, Pays-Bas).
 
 Ce document est autonome : il explique les notions financières, les données, la formulation
 mathématique, chaque méthode avec ses formules, la façon dont on évalue les courbes, les résultats,
@@ -21,12 +23,13 @@ des sorties chiffrées.
 6. [La version QuantLib](#6-la-version-quantlib-zcurve_quantlib)
 7. [Sélection de l'univers d'obligations](#7-sélection-de-lunivers-dobligations)
 8. [Évaluation des courbes](#8-évaluation-des-courbes)
-9. [Résultats et interprétation](#9-résultats-et-interprétation)
-10. [Utilisation de l'outil](#10-utilisation-de-loutil)
-11. [Architecture du code et tests](#11-architecture-du-code-et-tests)
-12. [Limites et pistes d'amélioration](#12-limites-et-pistes-damélioration)
-13. [Glossaire](#13-glossaire)
-14. [Références](#14-références)
+9. [Résultats pour la France](#9-résultats-pour-la-france)
+10. [Analyse multi-pays : 10 courbes de la zone euro](#10-analyse-multi-pays--10-courbes-de-la-zone-euro)
+11. [Utilisation de l'outil](#11-utilisation-de-loutil)
+12. [Architecture du code et tests](#12-architecture-du-code-et-tests)
+13. [Limites et pistes d'amélioration](#13-limites-et-pistes-damélioration)
+14. [Glossaire](#14-glossaire)
+15. [Références](#15-références)
 
 ---
 
@@ -61,6 +64,10 @@ Deux implémentations indépendantes suivent ce même schéma :
 * `zcurve/` — **version maison** : tout est codé avec numpy/scipy, chaque formule est visible ;
 * `zcurve_quantlib/` — **version QuantLib** : les conventions et les algorithmes sont ceux de la
   bibliothèque de référence du domaine, avec des optimisations de calibration.
+
+La France est le cas d'étude détaillé (§ 9). Le même outil construit les courbes des 9 autres pays dont
+`Curve_1.xlsx` fournit une référence (§ 10). Avoir 10 marchés différents a servi à éprouver les conventions,
+le filtre et le choix de méthode, et à corriger ce qui ne tenait que sur la France.
 
 ---
 
@@ -219,44 +226,119 @@ plat, forward constant, forme paramétrique…). L'**UFR** (*Ultimate Forward Ra
 de très long terme, fixé de façon réglementaire (EIOPA, Solvabilité II), vers lequel certaines méthodes
 font converger la courbe.
 
+### 2.13 Spread souverain, titres verts
+
+Les États de la zone euro empruntent tous en euros, mais pas au même taux : le **spread** d'un pays est l'écart
+entre son taux et celui de l'Allemagne (le Bund, référence sans risque de la zone) à la même maturité. Il
+rémunère le risque de crédit et la liquidité. Comparer des **taux zéro-coupon** (et non des rendements de titres
+aux coupons différents) donne un spread propre à chaque maturité, sans effet coupon.
+
+Un **titre vert** (*green bond*) finance des dépenses environnementales. L'Allemagne émet des Bunds verts
+« jumeaux » d'un Bund conventionnel (même coupon, même échéance). Leur rendement légèrement plus bas, de
+l'ordre du point de base, est la **prime verte** (*greenium*) que les investisseurs acceptent de payer.
+
 ---
 
 ## 3. Les données
 
 ### 3.1 Fichiers d'obligations `data/raw/EGB_Constits_AAMMJJ.csv`
 
-Ce sont les constituants d'un indice d'emprunts d'États de la zone euro (EGB) : 470 obligations de 14 pays par
-fichier, 5 dates de cotation (04, 07, 08, 09 et 10/12/2026). On garde les obligations dont `Country = FR` :
-**52 OAT**, les mêmes à chaque date, d'échéance 1,2 an (février 2028) à 45,5 ans (mai 2072).
+Ce sont les constituants d'un indice d'emprunts d'États de la zone euro (EGB) : 469 obligations de 14 pays par
+fichier, 5 dates de cotation (04, 07, 08, 09 et 10/12/2026), les mêmes titres à chaque date. Pour la France :
+**52 OAT**, d'échéance 1,2 an (février 2028) à 45,5 ans (mai 2072). Les 10 pays qui ont une courbe de
+référence :
+
+| Pays | Titres | Coupon | Maturités (ans) | Particularités |
+|---|---|---|---|---|
+| France (FR) | 52 | annuel | 1,2 – 45,5 | — |
+| Allemagne (DE) | 66 (58 après retrait des jumeaux verts) | annuel | 1,0 – 29,7 | 8 Bunds verts jumeaux, 11 premiers coupons longs |
+| Italie (IT) | 94 | **semestriel** | 1,2 – 45,3 | paiements ajustés au jour ouvré |
+| Espagne (ES) | 53 | annuel | 1,2 – 44,9 | paiements ajustés au jour ouvré |
+| Portugal (PT) | 20 | annuel | 1,9 – 27,5 | |
+| Autriche (AT) | 32 | annuel | 1,2 – **93,6** | deux obligations centenaires (2117, 2120) |
+| Belgique (BE) | 35 | annuel | 1,3 – 44,6 | |
+| Finlande (FI) | 26 | annuel | 1,6 – 28,4 | colonnes de rendement inversées dans le fichier |
+| Irlande (IE) | 17 | annuel | 1,4 – 28,9 | |
+| Pays-Bas (NL) | 24 | annuel | 1,1 – 29,1 | |
 
 Colonnes utilisées :
 
 | Colonne | Sens | Usage |
 |---|---|---|
-| `ISIN` | identifiant du titre | clé |
+| `ISIN`, `Country` | identifiant du titre, pays | clé, sélection |
 | `Date`, `SettlementDate` | cotation, règlement | origine des temps |
-| `Coupon`, `CouponFrequency` | coupon annuel (%), fréquence (1) | échéancier |
+| `Coupon`, `CouponFrequency` | coupon annuel (%), fréquence (1 ou 2) | échéancier |
 | `MaturityDate` | échéance | échéancier |
-| `FirstSettlementDate` | 1re date de règlement | début de l'échéancier (version QuantLib) |
-| `CleanPrice`, `AccruedInterest` | prix pied de coupon, couru | prix plein |
-| `AnnualYield` | rendement actuariel annuel | contrôle de nos calculs |
+| `FirstSettlementDate` | 1re date de règlement (émission) | premier coupon irrégulier |
+| `CleanPrice`, `AccruedInterest` | prix pied de coupon, couru | prix plein ; déduction de l'échéancier |
+| `AnnualYield`, `SemiAnnualYield` | rendements actuariels | contrôle de nos calculs |
+| `FaceValue` | encours | choix entre titres jumeaux |
 
 Les autres colonnes (performances d'indice, spreads, poids…) ne servent pas.
 
-### 3.2 Courbe de référence `data/raw/Curve_1.xlsx`
+### 3.2 Courbes de référence `data/raw/Curve_1.xlsx`
 
-19 points (1M, 3M, 6M, 9M, 1Y à 10Y, 15Y, 20Y, 25Y, 30Y, 50Y), intitulés *« 0#FRBMK= (December 4th,
-2026) Bid Yield »*. Il s'agit des rendements bid des OAT/BTF benchmark au 04/12/2026 (démonstration au § 8.4).
-Les ténors sont convertis en années : $1\text{M} = 1/12$, $1\text{Y} = 1$.
+Une colonne par pays, intitulée *« 0#XXBMK= (December 4th, 2026) Bid Yield »* (XX = FR, DE, IT, ES, PT, AT,
+BE, FI, IE, NL) ; ténors de 1M à 95Y, tous les pays ne cotant pas tous les ténors (19 points pour la France,
+18 pour l'Allemagne, 20 pour l'Autriche qui va jusqu'à 95 ans, 10 pour la Finlande). Il s'agit des
+rendements bid des titres benchmark de chaque pays au 04/12/2026 (démonstration au § 8.4). La première version
+du fichier ne contenait que la colonne France, dont les valeurs sont inchangées. Les ténors sont convertis en
+années : $1\text{M} = 1/12$, $1\text{Y} = 1$.
 
 ### 3.3 Échéancier des flux
 
-Pour une OAT d'échéance $T$ et de coupon $c$ : dates $T, T-1\text{ an}, T-2\text{ ans}, \dots$ tant qu'elles
-sont postérieures au règlement ; flux $c$ à chaque date, $c + 100$ à l'échéance. Le temps de chaque flux
-est $t = (\text{date} - \text{règlement})/365$.
+Pour un titre d'échéance $T$, de coupon annuel $c$ et de fréquence $f$ (1 ou 2) : dates
+$T, T - \tfrac{1}{f}, T - \tfrac{2}{f}, \dots$ tant qu'elles sont postérieures au règlement (sans règle de fin
+de mois : un BTP au 30 avril paie le 30 octobre) ; flux $c/f$ à chaque date, $c/f + 100$ à l'échéance. Le temps
+de chaque flux est $t = (\text{date de paiement} - \text{règlement})/365$.
 
-En réunissant toutes les OAT, on obtient la **matrice des flux** $C \in \mathbb{R}^{n \times m}$
-($n = 52$ obligations, $m = 134$ dates distinctes) : $C_{jk}$ = flux de l'obligation $j$ à la date $t_k$.
+En réunissant tous les titres d'un pays, on obtient la **matrice des flux** $C \in \mathbb{R}^{n \times m}$
+($n = 52$ obligations, $m = 134$ dates distinctes pour la France) : $C_{jk}$ = flux de l'obligation $j$ à la
+date $t_k$.
+
+### 3.4 Conventions propres à certains pays
+
+Toutes ces règles ont été établies en exigeant que l'outil **reproduise le coupon couru et le rendement publiés
+dans le fichier** pour les titres des 14 pays (rendement à 0,05 bp près en général, 0,12 bp au plus pour les
+10 pays de référence ; une seule exception, un titre slovène de 1,2 an à 0,5 bp) : ce sont des faits de données,
+pas des choix de modélisation.
+
+**Premier coupon irrégulier.** Un titre émis entre deux dates anniversaires court ses intérêts depuis sa date
+d'émission $s$ (`FirstSettlementDate`), et son premier coupon, à la date $d_1$, est :
+
+* **court** si $s$ est postérieur à la date régulière $q_0 = d_1 - \tfrac1f$ :
+  $\text{CF}_1 = \dfrac{c}{f}\,\dfrac{d_1 - s}{d_1 - q_0}$ ;
+* **long** si $s$ précède $q_0$ (la première date régulière est sautée) :
+  $\text{CF}_1 = \dfrac{c}{f}\left(1 + \dfrac{q_0 - s}{q_0 - q_{-1}}\right)$, avec $q_{-1} = q_0 - \tfrac1f$
+  (convention ICMA en quasi-périodes).
+
+Le coupon couru se calcule de même par quasi-périodes. Le fichier ne donne pas $d_1$. L'outil essaie donc les trois
+structures (régulière, courte, longue) et retient celle qui reproduit le coupon couru publié ; à égalité,
+celle qui reproduit le rendement publié (`infer_first_coupon`). Exemple : le Schatz `DE000BU22155`, émis le
+08/10/2026 et à échéance du 13/12/2028, ne paie pas de coupon en décembre 2026 mais un coupon long de
+$3 \times 431/365 = 3{,}54$ en décembre 2027. Une OAT peut aussi courir un coupon depuis une date
+**antérieure** à son émission (OAT `FR0014018OI0`, émise en mai 2026, qui court depuis février) : c'est la
+structure régulière.
+
+**Paiements ajustés.** Pour l'Italie et l'Espagne, les rendements de marché sont calculés avec les dates de
+paiement décalées au jour ouvré TARGET suivant (convention *Following* : week-ends, 1er janvier, Vendredi saint,
+lundi de Pâques, 1er mai, 25 et 26 décembre). Sans cela, l'écart de rendement atteint 1,4 bp sur les titres
+courts dont l'échéance tombe un week-end. Pour les autres pays, les dates non ajustées reproduisent le fichier
+et l'ajustement le dégraderait. L'exposant du rendement devient $\tfrac{\phi + i}{f} + \tfrac{\text{jours de décalage}}{365}$.
+
+**Coupon semestriel et rendement annuel.** Pour les BTP, l'exposant ICMA est
+$\tfrac{\phi + i}{2}$ et le rendement reste exprimé en **taux annuel**, comme la colonne `AnnualYield` et comme
+la référence italienne.
+
+**Titres jumeaux.** L'Allemagne émet des Bunds verts « jumeaux » : même coupon et même échéance qu'un Bund
+conventionnel, encours plus faible. Leurs flux sont identiques, ce qui rend impossible un ajustement exact
+(deux lignes égales dans $C$ avec deux prix différents). Pour chaque groupe, on garde le titre de plus gros
+encours (`FaceValue`) ; l'écart de rendement des titres verts (la **prime verte**, *greenium*) est mesuré à
+part.
+
+**Étiquetage du fichier.** Pour la Finlande, la colonne `AnnualYield` contient $(1+y/2)^2 - 1$ et la colonne
+`SemiAnnualYield` contient le rendement annuel $y$ (inversion des colonnes). Notre calcul est correct ; les contrôles
+comparent à la colonne correspondante.
 
 ---
 
@@ -437,9 +519,14 @@ quasi nulle sous 1 an parce qu'il dispose de T-bills ; ici, sans titre de moins 
 cette zone rigide.
 
 **Choix de $\lambda_0$ par validation croisée** (5 blocs, grille de 0,01 à 100) : on calibre sur 4/5 des
-OAT et on mesure l'erreur de rendement sur le 1/5 restant ; on retient le $\lambda_0$ qui minimise
-l'erreur hors échantillon (au 04/12 : 0,3 pour l'univers complet, 3 pour l'univers filtré). La
-référence n'intervient jamais dans ce choix.
+titres et on mesure l'erreur de rendement sur le 1/5 restant ; on retient le $\lambda_0$ qui minimise
+l'erreur hors échantillon. La référence n'intervient jamais dans ce choix. Les blocs sont **entrelacés par
+maturité** : les titres étant classés par échéance (le plus court et le plus long toujours conservés), le bloc
+$k$ contient les titres $k, k+5, k+10, \dots$ Chaque bloc couvre ainsi toute la courbe et le choix est
+déterministe. La première version tirait les blocs au hasard ; sur l'Autriche, un bloc pouvait vider le segment
+des obligations centenaires et le $\lambda_0$ choisi sautait de 0,01 à 100 d'un jour à l'autre. Avec les blocs
+entrelacés, il est stable sur les 5 dates (1 à 3 pour l'Autriche, 10 pour l'Italie à partir du 07/12, 0,3 pour
+l'Espagne chaque jour).
 
 ### 5.4 Smith-Wilson (`smith_wilson`) — `methods/smith_wilson.py`
 
@@ -481,7 +568,9 @@ quantitative (C++, utilisée ici via son interface Python, version 1.44).
 
 | Élément | Objet QuantLib |
 |---|---|
-| Échéancier | `ql.Schedule` annuel, généré à rebours depuis l'échéance |
+| Échéancier | `ql.Schedule` annuel (`ql.Annual`) ou semestriel (`ql.Semiannual`), généré à rebours depuis l'échéance |
+| Premier coupon irrégulier | date de début des courus (court) ou argument `firstDate` de `ql.Schedule` (long) |
+| Paiements ajustés (IT, ES) | `paymentConvention = ql.Following` de `FixedRateBond` |
 | Coupon couru, rendement | `ActualActual(ISMA)`, `ql.BondFunctions.bondYield` |
 | Duration | `ql.BondFunctions.duration` (modifiée) |
 | Règlement | `FixedRateBond(settlementDays=2)` + calendrier `TARGET` |
@@ -489,7 +578,14 @@ quantitative (C++, utilisée ici via son interface Python, version 1.44).
 | Valorisation modèle | `ql.DiscountingBondEngine` |
 | Courbe | `ql.YieldTermStructure`, base des temps ACT/365F (comme la version maison) |
 
-Contrôles : coupon couru QuantLib = fichier à $5 \cdot 10^{-6}$ près, rendement à 0,05 bp près.
+Contrôles : coupon couru QuantLib = fichier à $5 \cdot 10^{-6}$ près, rendement à 0,05 bp près, pour les 14 pays
+du fichier (même exception slovène que la version maison). Les rendements de marché des deux versions coïncident
+à 0,01 bp près pour les 10 pays.
+
+Échéancier : comme dans la version maison, plusieurs échéanciers candidats (régulier, premier coupon court, premier
+coupon long) sont construits, et on retient celui dont le coupon couru QuantLib reproduit le fichier
+(`marche._schedules`). Au 04/12/2026 : 11 premiers coupons longs en Allemagne, 2 en Autriche, 1 au Portugal,
+et des premiers coupons courts en Italie, Espagne, Finlande et aux Pays-Bas.
 
 Cas particulier traité : l'OAT `FR0014018OI0` (3,25 % 25/02/2032), émise en mai 2026, court un coupon
 depuis le 25/02/2026. L'échéancier doit donc commencer à l'anniversaire de coupon qui précède la première date de
@@ -566,6 +662,11 @@ On les compare systématiquement à l'appel QuantLib « nu » (`optimise=False`)
 * **Base B-spline incomplète** : sans le troisième nœud extérieur à chaque bord, l'erreur passait de 4 à 18 bp.
 * **Hagan-West** : pas d'extrapolation implémentée (« derivative not implemented ») ; l'enveloppe
   `Courbe` prolonge alors à taux plat.
+* **Échéancier candidat incohérent** : pour certains BTP, l'un des échéanciers candidats fait lever à QuantLib
+  l'erreur « invalid dates: d1 < refPeriodStart < refPeriodEnd < d2 » lors du calcul du rendement. Le candidat
+  est alors simplement écarté.
+* **Taux pair semestriel** : `Courbe.par(T, freq=2)` et un bootstrap de la référence italienne sur des
+  `FixedRateBondHelper` semestriels (coupon nominal $2((1+r)^{1/2} - 1)$ pour un taux annuel $r$).
 
 ---
 
@@ -573,36 +674,57 @@ On les compare systématiquement à l'appel QuantLib « nu » (`optimise=False`)
 
 Deux univers sont évalués pour chaque méthode :
 
-* **complet** : les 52 OAT ;
+* **complet** : tous les titres du pays (52 OAT pour la France), jumeaux verts exceptés (§ 3.4) ;
 * **filtré** : exclusion **statistique** des titres aberrants, sans jamais utiliser la référence.
 
 Procédure itérative (`zcurve/selection.py`, `zcurve_quantlib/evaluation.py`) :
 
-1. ajuster une spline de régression McCulloch (resp. `CubicBSplinesFitting`) sur les titres retenus ;
+1. ajuster une courbe lisse et flexible sur les titres retenus : **spline de lissage** pénalisée à
+   $\lambda_0 = 1$ (§ 5.3) dans la version maison, `CubicBSplinesFitting` dans la version QuantLib (qui n'a pas
+   de spline pénalisée) ;
 2. calculer les écarts de rendement $e_j$ et leur **z-score robuste**
    $$z_j = \frac{e_j - \operatorname{médiane}(e)}{1{,}4826 \times \operatorname{MAD}(e)}, \qquad \operatorname{MAD}(e) = \operatorname{médiane}\big|e - \operatorname{médiane}(e)\big| ;$$
    (le facteur 1,4826 rend la MAD comparable à un écart-type pour une loi normale ; médiane et MAD ne
    sont pas influencées par les valeurs aberrantes, contrairement à la moyenne et l'écart-type) ;
-3. retirer le titre de plus grand $|z_j|$ s'il dépasse 3, puis recommencer.
+3. retirer le titre de plus grand $|z_j|$ si $|z_j| > 3$ **et** $|e_j - \operatorname{médiane}(e)| > 4$ bp, puis
+   recommencer.
 
-La plus courte et la plus longue OAT sont protégées : elles portent seules l'information sur leur segment.
+Le titre le plus court et le plus long sont protégés : ils portent seuls l'information sur leur segment.
 
-Résultat au 04/12/2026 (identique dans les deux versions) : 6 OAT exclues, **toutes à coupon bas**.
+**Pourquoi cette règle (version 2).** La première version, construite sur la France seule, utilisait une spline de
+régression McCulloch et le seul critère $|z| > 3$. Les données des 10 pays ont révélé deux défauts :
+
+* avec des nœuds placés aux quantiles des échéances, la spline de régression McCulloch n'a qu'un segment pour
+  tout le très long terme quand les titres courts dominent. En Autriche (titres jusqu'à 94 ans), elle ne suit pas
+  le segment 50-95 ans et le filtre retirait 4 titres, dont l'obligation centenaire 2117 (écart −24 bp, dû au
+  modèle et non au titre) ; au Portugal, il retirait un titre à 2,5 bp. La spline de lissage, dont la flexibilité est
+  répartie sur toute la courbe, ne retire aucun titre autrichien et un seul titre portugais ;
+* sur un marché très propre (Allemagne, Finlande, Irlande), la MAD est si petite que le z-score seul désigne
+  des écarts de 2 à 3 bp, de l'ordre du bruit de cotation. Le seuil absolu de 4 bp les protège.
+
+La règle a été choisie sur ce critère de robustesse entre pays, sans regarder la référence. Pour la
+France, le résultat change peu : 4 OAT exclues au lieu de 6, les mêmes titres à coupon bas, les deux titres réintégrés
+(1,5 % 2050 et 1,75 % 2039) étant à la limite. La version QuantLib garde `CubicBSplinesFitting` avec le seuil de 4 bp
+(ses nœuds extérieurs au-delà du dernier titre la rendent moins fragile aux extrémités) et retire toujours
+6 OAT françaises.
+
+Résultat au 04/12/2026 pour la France (version maison) : 4 OAT exclues, **toutes à coupon bas**.
 
 | ISIN | Coupon | Maturité | Écart (bp) | z robuste |
 |---|---|---|---|---|
-| FR0013480613 | 0,75 % | 25,5 ans | +13,2 | 6,7 |
-| FR0014004J31 | 0,75 % | 26,5 ans | +15,4 | 8,8 |
-| FR0014002JM6 | 0,50 % | 17,6 ans | +8,8 | 4,1 |
-| FR0013404969 | 1,50 % | 23,5 ans | +8,0 | 4,4 |
-| FR0013515806 | 0,50 % | 13,5 ans | +7,2 | 4,1 |
-| FR0013234333 | 1,75 % | 12,6 ans | +6,2 | 3,4 |
+| FR0014002JM6 | 0,50 % | 17,6 ans | +10,7 | 6,2 |
+| FR0014004J31 | 0,75 % | 26,5 ans | +8,1 | 4,0 |
+| FR0013480613 | 0,75 % | 25,5 ans | +8,9 | 6,0 |
+| FR0013515806 | 0,50 % | 13,5 ans | +5,4 | 3,2 |
+
+(La version QuantLib exclut en plus FR0013404969, 1,5 % 2050, et FR0013234333, 1,75 % 2039.)
 
 Un écart positif signifie que le rendement modèle est supérieur au rendement de marché : ces titres cotent
 « cher ». C'est un phénomène connu : à duration égale, un titre à coupon bas est plus convexe (§ 2.8), il
 est souvent détenu par des investisseurs qui ne le vendent pas (rareté), et il a parfois des traitements
 fiscaux ou comptables particuliers. Son prix reflète donc autre chose que la courbe des taux. C'est la même
-logique que les filtres des banques centrales (BCE, Fed, Banque de France).
+logique que les filtres des banques centrales (BCE, Fed, Banque de France). Les exclusions des autres pays
+sont listées au § 10.
 
 ---
 
@@ -638,8 +760,14 @@ non utilisé, donc à séparer le signal (la courbe) du bruit. Un bootstrap y pe
 ### 8.3 Régularité des forwards
 
 $$
-\text{Rugosité} = \sqrt{\frac{1}{N}\sum_{i} f''(t_i)^2}, \qquad t_i \in [1, 30] \text{ ans (600 points)}, \text{ en bp/an}^2 .
+\text{Rugosité} = \sqrt{\frac{1}{N}\sum_{i} f''(t_i)^2}, \qquad t_i \in [1, \min(30, T_{\max} - 0{,}25)] \text{ ans (600 points)}, \text{ en bp/an}^2 .
 $$
+
+La borne $T_{\max}$ (dernier titre) n'intervient que pour les pays dont le dernier titre a moins de 30 ans
+(Allemagne, Finlande, Irlande, Pays-Bas, Portugal) : au-delà commence l'extrapolation, et le raccord d'une
+extrapolation à taux zéro plat crée un saut du forward qui ne dit rien de la qualité de la courbe dans la zone
+couverte par les titres. On s'arrête 3 mois avant le dernier titre : la dérivée numérique enjamberait sinon le
+raccord et produirait un faux pic (mesuré à plusieurs centaines de bp/an² sur des courbes en réalité lisses).
 
 Une courbe économiquement plausible a des forwards lisses (2 à 20 bp/an² pour les méthodes lissées). Les
 bootstraps sont de l'ordre de $10^4$ : forwards en dents de scie, inutilisables pour calculer des
@@ -663,6 +791,36 @@ le même sens (cotation bid), montrent que la référence est la **chaîne des r
 On remarque aussi que le benchmark « 15 ans » a en réalité 15,5 ans et que le « 50 ans » est un titre de
 45,5 ans à coupon 0,5 %.
 
+**Le même diagnostic sur les 10 pays.** Avec les courbes de référence des 9 autres pays, le constat se
+généralise : à chaque ténor d'au moins 1 an, un titre de maturité voisine (± 1 an) a un rendement égal à la
+référence à quelques dixièmes de bp près (médiane de 0,3 à 2 bp selon les pays). Les références sont donc toutes des chaînes de
+rendements de titres benchmark cotés bid, et non des courbes zéro-coupon. Les rendements italiens sont cotés en taux annuel
+(la conversion semestrielle les éloigne). Deux conséquences apparaissent seulement avec plusieurs pays :
+
+* **le benchmark d'un ténor n'a pas toujours la maturité du ténor** : le « 2Y » belge est un titre de 2,9 ans, le
+  « 4Y » allemand un titre de 3,2 ans, le « 1Y » autrichien un titre de 1,9 an. Sur une courbe pentue (15 à 25 bp
+  par an sur le court terme), ce décalage crée à lui seul plus de 10 bp d'écart au ténor nominal, quelle que soit
+  la méthode ;
+* **le benchmark peut être un titre que le filtre a écarté** : le « 25Y » français correspond à une OAT 0,75 % qui
+  cote cher, le « 15Y » portugais à une OT 1,15 %. La référence contient alors la prime propre à ce titre.
+
+**Décomposition de l'écart** (`europe.decomposition_benchmark`). Pour chaque ténor, on identifie le titre
+benchmark (titre à ± 1 an dont le rendement de marché est le plus proche de la référence) et on écrit
+
+$$
+\underbrace{\text{pair}(T) - \text{réf}(T)}_{\text{écart au ténor nominal}}
+= \underbrace{\big(\hat y_{\text{bench}} - \text{réf}(T)\big)}_{\text{erreur du modèle sur le titre benchmark}}
++ \underbrace{\big(\text{pair}(T) - \hat y_{\text{bench}}\big)}_{\text{effet de maturité et de coupon du benchmark}}
+$$
+
+où $\hat y_{\text{bench}}$ est le rendement **modèle** du titre benchmark (même maturité, même coupon). On ne garde
+que les identifications fiables ($|\text{réf} - y_{\text{marché}}| \le 2$ bp) de titres non exclus. Cette
+identification utilise la référence : c'est un **diagnostic** pour interpréter les écarts, jamais un critère de
+calibration ou de choix de méthode. Une règle sans référence a été testée : prendre comme benchmark
+l'émission la plus récente proche du ténor (d'après la date de première émission). Elle ne retrouve le titre que
+dans un cas sur deux environ (52 à 55 % selon la fenêtre, contre 67 % pour la maturité la plus proche). La
+comparaison officielle reste donc celle au ténor nominal.
+
 **Conséquence : trois comparaisons, toujours en bp.**
 
 1. **Principale** : taux pair du modèle (§ 2.9) − référence. On compare des rendements de titres couponnés
@@ -679,8 +837,13 @@ On remarque aussi que le benchmark « 15 ans » a en réalité 15,5 ans et que l
 
 * **court < 1 an (extrapolé)** : aucune OAT de moins de 1,2 an, la référence y reflète des BTF (taux
   monétaires, plus bas que l'extrapolation de la courbe obligataire) ;
-* **cœur 1-30 ans** : zone couverte par les OAT, c'est là que l'objectif « moins de 10 bp » a un sens ;
-* **très long 50 ans (extrapolé)** : la dernière OAT a 45,5 ans.
+* **cœur 1-30 ans** (de 1 an au dernier titre pour les autres pays) : zone couverte par les titres, c'est là que
+  l'objectif « moins de 10 bp » a un sens ;
+* **très long 50 ans (extrapolé)** : la dernière OAT a 45,5 ans (ténors au-delà du dernier titre pour les autres pays).
+
+Pour l'Italie, le taux pair est calculé avec un coupon semestriel et exprimé en taux annuel, comme la référence :
+$c = \dfrac{1 - d(T)}{\tfrac12 \sum_i d(t_i) - (\tfrac12 - t_1)}$, puis $(1 + c/2)^2 - 1$ ; le bootstrap de la
+référence est semestriel lui aussi.
 
 ### 8.5 Stabilité dans le temps
 
@@ -690,47 +853,52 @@ courbe sont réguliers (quelques bp par jour, de façon cohérente sur toute la 
 
 ---
 
-## 9. Résultats et interprétation
+## 9. Résultats pour la France
 
 Date : 04/12/2026. Rapports complets : [results/RESULTATS.md](../results/RESULTATS.md) et
 [results_quantlib/RESULTATS.md](../results_quantlib/RESULTATS.md).
 
-### 9.1 Synthèse, univers filtré (46 OAT)
+### 9.1 Synthèse, univers filtré
 
-| Version | Méthode | Ajust. RMSE (bp) | LOO RMSE (bp) | Rugosité fwd | max \|pair − réf\| 1-30A | RMSE 1-30A | < 1A max | 50A |
+Les deux versions n'ont plus exactement le même univers filtré (§ 7) : 48 OAT côté maison (4 exclues), 46 côté
+QuantLib (6 exclues). Entre parenthèses, le nombre d'OAT.
+
+| Version | Méthode | Ajust. RMSE (bp) | LOO RMSE (bp) | Rugosité fwd | max \|pair − réf\| 1-30A | RMSE 1-30A | < 1A max | \|50A\| |
 |---|---|---|---|---|---|---|---|---|
-| maison | bootstrap_linear | 0,0 | 3,3 | 32 979 | 7,0 | 3,0 | 56,4 | 33,8 |
-| maison | bootstrap_flat_forward | 0,0 | 3,9 | 32 863 | 6,9 | 2,9 | 56,4 | 33,6 |
-| maison | bootstrap_cubic | 0,0 | 6,1 | 7 640 | 15,2 | 4,9 | 56,4 | 33,5 |
-| maison | bootstrap_pchip | 0,0 | 3,0 | 29 138 | 6,3 | 2,9 | 56,4 | 34,4 |
-| maison | nelson_siegel | 7,8 | 5,3 | 2,3 | 14,3 | 5,4 | 23,6 | 45,5 |
-| maison | svensson | 6,1 | 5,5 | 1,9 | 11,8 | 4,2 | 39,3 | 35,5 |
-| maison | mcculloch | 1,8 | 2,2 | 2,7 | 9,3 | 3,8 | 36,1 | 34,0 |
-| maison | **smoothing_spline** | **1,5** | **2,2** | 18,9 | **8,3** | 3,6 | 37,4 | **4,7** |
-| maison | smith_wilson | 0,0 | 9,2 | 5 773 | 34,2 | 10,1 | 210,3 | 21,7 |
-| QuantLib | ql_bootstrap_linear_zero | 0,0 | 3,3 | 32 979 | 7,0 | 3,0 | 56,4 | 10,1 |
-| QuantLib | ql_bootstrap_flat_forward | 0,0 | 3,9 | 32 863 | 6,9 | 3,0 | 56,4 | 13,4 |
-| QuantLib | ql_bootstrap_natural_cubic | 0,0 | 6,1 | 7 641 | 15,2 | 4,9 | 56,0 | 7,7 |
-| QuantLib | ql_bootstrap_monotone_cubic | 0,0 | 3,4 | 19 812 | 6,6 | 2,9 | 56,4 | 4,0 |
-| QuantLib | ql_bootstrap_kruger | 0,0 | 3,0 | 29 147 | 6,3 | 2,9 | 56,4 | 6,2 |
-| QuantLib | ql_nelson_siegel | 9,1 | 5,0 | 2,8 | 16,4 | 7,3 | 13,8 | 35,1 |
-| QuantLib | ql_svensson | 5,2 | 4,8 | 2,1 | 9,8 | 4,2 | 26,9 | 24,8 |
-| QuantLib | **ql_cubic_bsplines** | **1,8** | **2,2** | 2,7 | **9,3** | 3,8 | 36,1 | 34,0 |
-| QuantLib | ql_exponential_splines | 1,7 | 2,6 | 2,8 | 8,8 | 3,8 | 33,4 | 1,2 |
-| QuantLib | ql_svensson_spread_bsplines | 2,3 | 3,0 | 3,7 | 11,0 | 4,1 | 34,7 | 34,4 |
+| maison (48) | bootstrap_linear | 0,0 | 3,7 | 34 500 | 7,0 | 3,3 | 56,4 | 33,6 |
+| maison (48) | bootstrap_flat_forward | 0,0 | 4,3 | 34 398 | 6,9 | 3,2 | 56,4 | 33,4 |
+| maison (48) | bootstrap_cubic | 0,0 | 6,0 | 7 965 | 19,2 | 5,8 | 56,4 | 33,2 |
+| maison (48) | bootstrap_pchip | 0,0 | 3,5 | 30 912 | 7,3 | 3,4 | 56,4 | 34,0 |
+| maison (48) | nelson_siegel | 7,8 | 5,5 | 2,3 | 15,0 | 5,6 | 24,2 | 45,0 |
+| maison (48) | svensson | 6,4 | 5,9 | 1,8 | 13,0 | 4,6 | 38,4 | 35,5 |
+| maison (48) | mcculloch | 2,4 | 3,0 | 2,8 | 9,9 | 4,2 | 36,5 | 33,7 |
+| maison (48) | **smoothing_spline** | **1,8** | **2,6** | 23,5 | **9,0** | 4,0 | 37,4 | 4,7 |
+| maison (48) | smith_wilson | 0,0 | 10,5 | 7 170 | 12,6 | 4,4 | 218,8 | 19,9 |
+| QuantLib (46) | ql_bootstrap_linear_zero | 0,0 | 3,3 | 32 979 | 7,0 | 3,0 | 56,4 | 10,1 |
+| QuantLib (46) | ql_bootstrap_flat_forward | 0,0 | 3,9 | 32 863 | 6,9 | 2,9 | 56,4 | 13,4 |
+| QuantLib (46) | ql_bootstrap_natural_cubic | 0,0 | 6,1 | 7 641 | 15,2 | 4,9 | 56,0 | 7,7 |
+| QuantLib (46) | ql_bootstrap_monotone_cubic | 0,0 | 3,4 | 19 812 | 6,6 | 2,9 | 56,4 | 4,0 |
+| QuantLib (46) | ql_bootstrap_kruger | 0,0 | 3,0 | 29 147 | 6,3 | 2,9 | 56,4 | 6,2 |
+| QuantLib (46) | ql_nelson_siegel | 9,1 | 5,0 | 2,8 | 16,4 | 7,3 | 13,8 | 35,1 |
+| QuantLib (46) | ql_svensson | 5,2 | 4,8 | 2,1 | 9,8 | 4,2 | 26,9 | 24,8 |
+| QuantLib (46) | **ql_cubic_bsplines** | **1,8** | **2,2** | 2,7 | **9,3** | 3,8 | 36,1 | 34,0 |
+| QuantLib (46) | ql_exponential_splines | 1,7 | 2,6 | 2,8 | 8,8 | 3,8 | 33,4 | 1,1 |
+| QuantLib (46) | ql_svensson_spread_bsplines | 2,3 | 3,0 | 3,7 | 10,9 | 4,1 | 34,7 | 34,4 |
 
-Sur l'univers complet, toutes les méthodes lissées se dégradent : LOO de 4 à 7 bp, et 11 à 18 bp d'écart
+Sur l'univers complet (52 OAT), toutes les méthodes se dégradent : LOO de 3,5 à 7 bp, et 11 à 17 bp d'écart
 max à la référence sur 1-30 ans. Cela justifie le filtre.
 
 ### 9.2 Ce qu'il faut retenir
 
 * **Méthode recommandée** : une spline lissée sur l'univers filtré — `smoothing_spline` (maison) ou
   `ql_cubic_bsplines` (QuantLib, identique à `mcculloch`). Le choix repose sur la meilleure erreur hors
-  échantillon (2,2 bp) et sur des forwards lisses, **pas sur la référence**.
+  échantillon (2,6 et 2,2 bp) et sur des forwards lisses, **pas sur la référence**. Sur les 10 pays (§ 10), la
+  spline de lissage reste la meilleure méthode maison.
 * **Objectif des 10 bp** : atteint sur toute la zone couverte par les OAT (1-30 ans), avec un écart max de
-  8,3 bp (maison) et 9,3 bp (QuantLib). L'écart max est au 15 ans, dont le benchmark a 15,5 ans : à cette
-  maturité la courbe monte d'environ 6 bp par demi-année, ce qui explique l'essentiel de l'écart.
-* **Bootstraps** : très proches de la référence (6-7 bp), ce qui est logique puisqu'elle est faite de rendements de
+  9,0 bp (maison) et 9,3 bp (QuantLib). L'écart max est au 15 ans, dont le benchmark a 15,5 ans : à cette
+  maturité la courbe monte d'environ 6 bp par demi-année, ce qui explique l'essentiel de l'écart. Mesuré sur
+  le titre benchmark lui-même (§ 10.4), l'écart max tombe à 5,1 bp.
+* **Bootstraps** : très proches de la référence (6-7 bp, sauf la cubique naturelle, qui oscille), ce qui est logique puisqu'elle est faite de rendements de
   titres individuels. En revanche, leurs forwards sont inexploitables et ils reproduisent le bruit de prix.
 * **Nelson-Siegel / Svensson** : trop rigides pour une courbe qui monte jusqu'à 30 ans puis redescend après
   40 ans. Erreurs de 10 à 18 bp sur le long terme et paramètres en butée.
@@ -741,7 +909,9 @@ max à la référence sur 1-30 ans. Cela justifie le filtre.
   exponentielles, bootstraps QuantLib) restent à moins de 15 bp. Celles qui prolongent à taux zéro plat
   sont à environ 30 bp. C'est une extrapolation : le résultat dépend de la règle choisie, pas des données.
 * **Les deux versions se valident mutuellement** : les méthodes équivalentes donnent des courbes identiques
-  à moins de 0,01 bp (bootstraps linéaire et flat-forward, McCulloch ↔ `CubicBSplinesFitting`). Les écarts
+  à moins de 0,01 bp (bootstraps linéaire et flat-forward, McCulloch ↔ `CubicBSplinesFitting`), en France
+  comme dans les 9 autres pays (à 0,1-1,8 bp près pour les bootstraps italien et espagnol, dont les nœuds sont
+  placés différemment). Les écarts
   restants viennent d'interpolations qui ne sont pas strictement les mêmes (PCHIP vs cubique monotone
   parabolique) ou des minima locaux de NS/Svensson ([COMPARAISON_VERSIONS.md](COMPARAISON_VERSIONS.md)).
 
@@ -759,19 +929,180 @@ max à la référence sur 1-30 ans. Cela justifie le filtre.
 
 ---
 
-## 10. Utilisation de l'outil
+## 10. Analyse multi-pays : 10 courbes de la zone euro
 
-### 10.1 Installation
+Rapports : [results/europe/RESULTATS_EUROPE.md](../results/europe/RESULTATS_EUROPE.md) (maison) et
+[results_quantlib/europe/RESULTATS_EUROPE.md](../results_quantlib/europe/RESULTATS_EUROPE.md) (QuantLib).
+Commandes : `uv run zcurve europe` et `uv run zcurve-ql europe`.
+
+Le fichier `Curve_1.xlsx` fourni en second contient les courbes benchmark de 10 pays. On applique à chacun
+**exactement le même protocole** que pour la France : mêmes méthodes, même filtre, même critère de choix (hors
+échantillon), même comparaison au ténor nominal. Rien n'est réglé pays par pays. Ce test est bien plus exigeant
+qu'un seul marché : une méthode ou un réglage qui ne marchait en France que par chance ne résiste pas à 10 marchés
+de tailles (17 à 94 titres), de pentes et de conventions différentes.
+
+### 10.1 Ce que les nouvelles données ont changé dans le modèle
+
+| Constat sur les nouveaux pays | Correction apportée (les deux versions) |
+|---|---|
+| Bunds : rendements recalculés faux jusqu'à 131 bp | premiers coupons longs et courts, déduits du coupon couru publié (§ 3.4) |
+| BTP italiens semestriels | fréquence de coupon par titre, taux pair semestriel exprimé en annuel |
+| IT, ES : 14 à 18 bp d'écart sur certains titres | paiements décalés au jour ouvré TARGET suivant |
+| Allemagne : bootstraps impossibles (nœuds en double), Smith-Wilson singulier | Bunds verts jumeaux retirés, prime verte mesurée à part |
+| Finlande : colonne `AnnualYield` incohérente | convention du fichier identifiée : on compare au rendement annuel effectivement publié |
+| Filtre v1 : retire l'obligation centenaire autrichienne (écart dû au modèle) et du bruit de 2-3 bp | filtre v2 : spline de lissage + seuil absolu de 4 bp (§ 7) |
+| Spline de lissage : λ passe de 0,01 à 100 d'un jour à l'autre en Autriche | validation croisée en blocs entrelacés par maturité (§ 5.3) |
+| Rugosité gonflée artificiellement pour les marchés < 30 ans | rugosité mesurée jusqu'au dernier titre (§ 8.3) |
+| McCulloch maison ≠ QuantLib de 75 bp en Espagne | **erreur corrigée** : la base B-spline s'arrêtait à l'échéance, avant le remboursement effectif décalé au jour ouvré suivant (facteur d'actualisation nul pour ce flux) |
+
+Après ces corrections, chaque rendement et chaque coupon couru du fichier est reproduit dans les 10 pays, à 0,06 bp
+et $5 \cdot 10^{-6}$ près (contrôle `controle_conventions.csv`). Les deux versions donnent les mêmes rendements à
+0,01 bp près et des courbes McCulloch ↔ `CubicBSplinesFitting` identiques partout
+([COMPARAISON_VERSIONS.md](COMPARAISON_VERSIONS.md)). La dernière erreur du tableau n'apparaissait qu'en comparant
+les deux versions : elle montre l'intérêt d'avoir deux implémentations indépendantes.
+
+### 10.2 Choix de la méthode sur 10 marchés
+
+Critère fixé à l'avance, sans la référence : **erreur hors échantillon (LOO) moyenne** sur les 10 pays, parmi
+les méthodes aux forwards lisses (rugosité médiane < 100 bp/an²).
+
+| Version maison | LOO moyen | LOO pire pays | Rugosité médiane | Pays < 10 bp (1A-dernier titre) | Exploitable |
+|---|---|---|---|---|---|
+| **smoothing_spline** | **3,15** | 8,70 (AT) | 21 | **9 / 10** | oui |
+| bootstrap_linear | 3,49 | 7,87 | 3 831 | 8 / 10 | non |
+| mcculloch | 3,81 | 11,20 | 3,5 | 8 / 10 | oui |
+| svensson | 4,09 | 8,20 | 1,7 | 7 / 10 | oui |
+| nelson_siegel | 4,79 | 8,52 | 2,1 | 3 / 10 | oui |
+| smith_wilson | 8,29 | 41,88 | 959 | 7 / 10 | non |
+
+| Version QuantLib | LOO moyen | LOO pire pays | Rugosité médiane | Pays < 10 bp | Exploitable |
+|---|---|---|---|---|---|
+| **ql_svensson_spread_bsplines** | **2,72** | 4,60 | 3,5 | 7 / 10 | oui |
+| ql_exponential_splines | 2,86 | 5,57 | 3,3 | **9 / 10** | oui |
+| ql_cubic_bsplines | 3,03 | 7,05 | 3,3 | 7 / 10 | oui |
+| ql_nelson_siegel | 4,07 | 5,58 | 2,5 | 4 / 10 | oui |
+| ql_svensson | 4,26 | 5,31 | 1,1 | 6 / 10 | oui |
+
+**Conclusion.** La recommandation de la version maison **ne change pas** : la spline de lissage est la meilleure
+hors échantillon sur 10 marchés comme sur la France seule. Son pire LOO (Autriche, 8,7 bp) vient uniquement des
+obligations à 60 et 91 ans : retirer l'une laisse un trou de 30 à 50 ans. Sans elles, le LOO autrichien est de
+3,5 bp. Côté QuantLib, le critère désigne le modèle hybride Svensson × B-spline. Les splines exponentielles le suivent
+à 0,14 bp, soit un écart non significatif, et restent sous 10 bp de la référence dans 9 pays sur 10 au lieu de 7. On garde la
+méthode désignée par le critère fixé, sans retenir celle qui colle le mieux à la référence. Pour la France seule,
+`ql_cubic_bsplines` reste la meilleure (LOO 2,2 bp). Les bootstraps ont un LOO correct, mais leurs forwards en dents de scie
+les excluent. Smith-Wilson est inadapté partout.
+
+### 10.3 Écarts à la référence, méthode maison retenue
+
+`Cœur` = de 1 an au dernier titre (zone couverte par les titres) ; écarts = taux pair − référence.
+
+| Pays | Titres | Ajust. RMSE | LOO | Cœur max | Cœur RMSE | < 1 an max | Long (extrapolé) max |
+|---|---|---|---|---|---|---|---|
+| FR | 48 | 1,8 | 2,6 | 9,0 | 4,0 | 37,4 | 4,7 |
+| DE | 58 | 1,1 | 1,5 | 5,8 | 2,5 | 34,6 | 1,3 |
+| IT | 94 | 3,2 | 3,7 | 9,8 | 5,7 | 35,4 | 9,3 |
+| ES | 50 | 1,1 | 1,7 | 7,7 | 3,6 | 32,0 | — |
+| PT | 19 | 1,6 | 3,2 | 6,6 | 3,0 | 13,0 | 5,4 |
+| AT | 32 | 2,0 | 8,7 | 6,0 | 3,8 | 18,2 | 22,3 |
+| BE | 35 | 2,7 | 4,0 | **14,3** | 7,7 | 16,9 | 12,1 |
+| FI | 26 | 0,8 | 2,0 | 3,7 | 2,1 | — | 3,0 |
+| IE | 17 | 1,2 | 2,2 | 5,7 | 2,8 | — | 1,9 |
+| NL | 24 | 1,0 | 1,9 | 3,9 | 2,1 | 21,2 | 1,9 |
+
+L'objectif de 10 bp est atteint dans **9 pays sur 10** sur toute la zone couverte. Seule la Belgique le dépasse, au
+ténor 2 ans, dont le benchmark est un titre de 2,9 ans (voir ci-dessous). Sous 1 an, l'écart de 13 à 37 bp est
+le même partout : il faudrait des bons du Trésor, absents des données.
+
+### 10.4 Décomposition : erreur du modèle ou décalage du benchmark ?
+
+Avec la décomposition du § 8.4, on compare la référence au rendement modèle **du titre benchmark lui-même**. Ne sont
+retenus que les ténors à identification fiable (|réf − rendement du titre| ≤ 2 bp) dont le benchmark n'est pas
+exclu par le filtre :
+
+| Pays | Ténors retenus | Écart au ténor nominal, max | Écart sur le titre benchmark, max | RMSE |
+|---|---|---|---|---|
+| FR | 13 / 14 | 9,0 | 5,1 | 2,2 |
+| DE | 14 / 14 | 5,8 | 3,7 | 1,4 |
+| IT | 11 / 13 | 9,1 | 6,4 | 3,1 |
+| ES | 13 / 14 | 7,7 | 2,1 | 1,4 |
+| PT | 5 / 12 | 6,6 | 2,3 | 1,7 |
+| AT | 12 / 15 | 5,3 | 2,7 | 1,4 |
+| BE | 13 / 13 | 14,3 | 7,1 | 2,5 |
+| FI | 8 / 9 | 3,7 | 3,0 | 1,5 |
+| IE | 7 / 10 | 4,6 | 2,2 | 1,2 |
+| NL | 11 / 13 | 3,9 | 2,3 | 1,4 |
+
+Mesurée sur les titres que la référence cote réellement, l'erreur de la courbe est **au plus de 7 bp dans les
+10 pays** (RMSE de 1,2 à 3,1 bp). L'écart belge de 14,3 bp au 2 ans se décompose en −1,7 bp d'erreur de modèle et
+−12,6 bp d'effet de maturité : le benchmark a 2,9 ans, et la courbe belge monte d'environ 14 bp par an à cet endroit. Les
+ténors écartés le sont surtout au Portugal (identifications peu nettes, écarts bid/marché de 2 à 4 bp) ;
+deux benchmarks sont des titres exclus par le filtre (OAT 0,75 % 2052 au 25 ans, OT 1,15 % 2042 au 15 ans), et
+la référence y contient la prime propre au titre.
+
+### 10.5 Ce que les autres pays apprennent sur la France
+
+* La **nature de la référence** (rendements de benchmarks bid, pas de ZC) est la même dans les 10 pays : la comparaison
+  par taux pair était le bon choix.
+* Le **plus grand écart français** (15 ans, 9 bp) est du même type que l'écart belge : le benchmark « 15 ans » a 15,5
+  ans. Sur le titre lui-même, l'écart maximal français est de 5,1 bp.
+* L'**effet coupon** qui motive le filtre français (OAT à coupon bas qui cotent cher) s'observe aussi en Espagne et
+  au Portugal (Bonos de 1 à 1,2 % et OT 1,15 % exclus). Il est absent des marchés très liquides et homogènes (Allemagne, Pays-Bas, Finlande).
+  C'est un phénomène de marché, pas un artefact de la méthode.
+* La France a la courbe la plus pentue et le **spread le plus élevé** contre l'Allemagne : 133 bp à 10 ans,
+  devant la Belgique (104) et l'Italie (101).
+
+### 10.6 Résultats annexes
+
+**Spreads ZC contre l'Allemagne** (spline de lissage, bp) :
+
+| Pays | 2 ans | 5 ans | 10 ans | 20 ans | 30 ans |
+|---|---|---|---|---|---|
+| FR | 44 | 88 | 133 | 146 | 168 |
+| BE | 27 | 69 | 104 | 124 | 143 |
+| IT | 30 | 67 | 101 | 113 | 131 |
+| ES | 10 | 27 | 54 | 63 | 83 |
+| PT | 0 | 18 | 44 | 52 | 53 |
+| FI | 8 | 27 | 39 | 41 | 59 |
+| AT | 7 | 21 | 29 | 28 | 29 |
+| IE | −1 | 1 | 13 | 6 | 17 |
+| NL | 3 | 6 | 9 | 2 | −5 |
+
+**Prime verte** des 8 Bunds verts : de −0,15 à −1,7 bp, −0,8 bp en moyenne. Les investisseurs paient un peu plus cher le
+titre vert, qui a pourtant les mêmes flux que son jumeau.
+
+**Stabilité** : sur les 5 dates, l'erreur d'ajustement de la spline de lissage reste stable dans chaque pays
+(0,8 à 3,2 bp), et le ZC 10 ans varie en moyenne de 2 à 4 bp par jour.
+
+**Version QuantLib** : son filtre (`CubicBSplinesFitting`, identique à la spline de régression McCulloch) a
+encore le défaut corrigé côté maison. Il retire l'obligation centenaire autrichienne (écart −24 bp dû au modèle),
+ce qui explique ses 24 bp d'écart à 60 ans en Autriche, ainsi que 6 OAT françaises au lieu de 4.
+
+### 10.7 Figures
+
+| Figure | Contenu |
+|---|---|
+| `results/europe/figures/01_courbes_pays.png` | courbes ZC des 10 pays |
+| `results/europe/figures/02_ecarts_pays.png` | carte des écarts à la référence (pays × ténor) |
+| `results/europe/figures/03_methodes_pays.png` | LOO et écart au cœur par méthode et par pays |
+| `results/europe/figures/04_decomposition_benchmark.png` | écart au ténor nominal vs écart sur le titre benchmark |
+| `results/europe/figures/05_spreads_bund.png` | spreads ZC contre l'Allemagne |
+| `results_quantlib/europe/figures/01`-`02` | écarts et méthodes, version QuantLib |
+
+---
+
+## 11. Utilisation de l'outil
+
+### 11.1 Installation
 
 Le projet est décrit par `pyproject.toml` (dépendances : numpy, scipy, pandas, openpyxl, matplotlib,
 QuantLib ; groupe `dev` : pytest), et les versions exactes sont figées dans `uv.lock`.
 
 ```bash
 uv sync            # crée .venv et installe tout
-uv run pytest -q   # 47 tests
+uv run pytest -q   # 71 tests
 ```
 
-### 10.2 Ligne de commande
+### 11.2 Ligne de commande
 
 Deux commandes, une par version : `zcurve` et `zcurve-ql` (ou `python -m zcurve` / `python -m zcurve_quantlib`).
 
@@ -779,24 +1110,31 @@ Deux commandes, une par version : `zcurve` et `zcurve-ql` (ou `python -m zcurve`
 |---|---|---|
 | `methodes` | liste des méthodes | — |
 | `courbe` | construit une courbe et affiche/écrit sa table | `--fichier`, `--methode`, `--univers complet\|filtre`, `--tenors 1,2,5`, `--sortie courbe.csv`, `--residus residus.csv`, `--pays FR` |
-| `comparer` | compare les méthodes à la référence | `--fichier`, `--reference`, `--methode`, `--univers`, `--detail` |
-| `rapport` | régénère le dossier de résultats | `--sortie`, `--date-ref`, `--recommandee`, `--sans-loo` |
+| `comparer` | compare les méthodes à la référence du pays | `--fichier`, `--reference`, `--pays`, `--methode`, `--univers`, `--detail` |
+| `rapport` | régénère le dossier de résultats France | `--sortie`, `--date-ref`, `--recommandee`, `--sans-loo` |
+| `europe` | analyse des 10 pays → `results/europe/` (resp. `results_quantlib/europe/`) | `--sortie`, `--date-ref`, `--sans-loo` |
 
 ```bash
 uv run zcurve courbe --fichier data/raw/EGB_Constits_261210.csv --methode smoothing_spline \
                      --univers filtre --sortie courbe.csv --residus residus.csv
 uv run zcurve-ql courbe --fichier data/raw/EGB_Constits_261210.csv --methode ql_cubic_bsplines
+uv run zcurve courbe --fichier data/raw/EGB_Constits_261204.csv --pays IT   # BTP italiens
 uv run zcurve comparer --detail
-uv run zcurve rapport                       # ~30 s
-uv run zcurve-ql rapport                    # ~4 min (validation croisée de 10 méthodes x 2 univers)
+uv run zcurve comparer --pays DE --methode smoothing_spline --detail
+uv run zcurve rapport                       # ~1 min
+uv run zcurve-ql rapport                    # ~5 min (validation croisée de 10 méthodes x 2 univers)
+uv run zcurve europe                        # ~40 min (validation croisée de 9 méthodes x 10 pays)
+uv run zcurve-ql europe                     # ~40 min
 uv run python scripts/comparer_versions.py  # -> docs/COMPARAISON_VERSIONS.md
 ```
 
 **Ajouter une date** : déposer un nouveau fichier `EGB_Constits_AAMMJJ.csv` dans `data/raw/`. La date est lue
-dans le nom du fichier, et le rapport l'inclut dans l'historique. **Autre pays** : `--pays DE`, etc. Seuls les
-coupons annuels sont gérés, ce qui couvre la plupart des emprunts d'État de la zone euro ; l'Italie est semestrielle.
+dans le nom du fichier, et le rapport l'inclut dans l'historique. **Autre pays** : `--pays DE`, `--pays IT`, etc.
+Coupons annuels et semestriels, premiers coupons irréguliers et paiements ajustés sont gérés (§ 3.4) ; la
+comparaison à la référence est possible pour les 10 pays de `Curve_1.xlsx`, les 4 autres (GR, SK, SI, LU) peuvent
+être calibrés sans référence.
 
-### 10.3 API Python
+### 11.3 API Python
 
 ```python
 # version maison
@@ -804,7 +1142,7 @@ from zcurve.market import load_egb_csv
 from zcurve.selection import select
 from zcurve import methods
 
-m = load_egb_csv("data/raw/EGB_Constits_261204.csv")
+m = load_egb_csv("data/raw/EGB_Constits_261204.csv")          # pays="FR" par défaut
 m_f, exclues = select(m, "filtre")
 res = methods.fit("smoothing_spline", m_f)
 res.curve.df([1, 5, 30])         # facteurs d'actualisation
@@ -814,6 +1152,12 @@ res.curve.par(10)                # taux pair
 res.curve.table()                # tout, sur une grille de maturités
 res.bond_table()                 # écarts OAT par OAT
 res.summary()                    # RMSE / MAE / Max
+
+it = load_egb_csv("data/raw/EGB_Constits_261204.csv", "IT")    # BTP : it.frequency == 2
+res_it = methods.fit("smoothing_spline", select(it, "filtre")[0])
+res_it.curve.par(10, freq=2)     # taux pair d'un BTP 10 ans, en taux annuel
+from zcurve.market import load_reference_curve
+ref_de = load_reference_curve("data/raw/Curve_1.xlsx", "DE")    # courbe 0#DEBMK=
 
 # version QuantLib
 from zcurve_quantlib.marche import QLMarket
@@ -825,7 +1169,7 @@ res.courbe.ts                    # ql.YieldTermStructure utilisable partout dans
 m.set_date("data/raw/EGB_Constits_261210.csv")   # nouvelle date : les courbes suivent
 ```
 
-### 10.4 Sorties
+### 11.4 Sorties
 
 | Fichier | Contenu |
 |---|---|
@@ -839,16 +1183,24 @@ m.set_date("data/raw/EGB_Constits_261210.csv")   # nouvelle date : les courbes s
 | `tables/historique_recommandee.csv` | méthode recommandée sur les 5 dates |
 | `tables/diagnostic_reference.csv` (maison) | appariement ténor de référence ↔ OAT benchmark |
 | `tables/optimisations.csv`, `bootstrap_iteratif_vs_global.csv` (QuantLib) | gains des optimisations |
+| `europe/tables/synthese_pays_methodes.csv` | 10 pays × méthodes × univers : ajustement, LOO, rugosité, écarts par zone |
+| `europe/tables/classement_methodes.csv` | classement des méthodes sur les 10 pays |
+| `europe/tables/decomposition_benchmark.csv` (maison) | écart au ténor nominal vs écart au titre benchmark |
+| `europe/tables/spreads_zc_vs_bund.csv` (maison) | spreads ZC contre l'Allemagne de 1 à 30 ans |
+| `europe/tables/prime_verte_bunds.csv` (maison) | prime verte des 8 Bunds jumeaux |
+| `europe/tables/controle_conventions.csv` | reproduction du fichier pays par pays |
+| `europe/courbes/zc_20261204_<pays>_<methode>_filtre.csv` (maison) | courbe de chaque pays |
 
 ---
 
-## 11. Architecture du code et tests
+## 12. Architecture du code et tests
 
 ```
-data/raw/                     entrées : 5 fichiers EGB + Curve_1.xlsx
+data/raw/                     entrées : 5 fichiers EGB (14 pays) + Curve_1.xlsx (10 courbes benchmark)
 zcurve/                       VERSION MAISON
-  market.py                   Bond (échéancier, YTM ICMA, duration), BondMarket (matrice C, prix, YTM),
-                              lecture des fichiers et de la référence
+  market.py                   Bond (échéancier annuel/semestriel, coupons irréguliers, jours ouvrés TARGET,
+                              YTM ICMA, duration), BondMarket (matrice C, prix, YTM), titres jumeaux,
+                              lecture des fichiers et des références par pays
   curve.py                    ZeroCurve : df -> zero / forward / par / table (commun à toutes les méthodes)
   fitting.py                  poids en rendement, FitResult (erreurs exactes, résumés)
   selection.py                univers complet / filtré
@@ -858,18 +1210,20 @@ zcurve/                       VERSION MAISON
   methods/splines.py          McCulloch (SplineDiscountCurve), spline de lissage (ForwardSplineCurve), CV
   methods/smith_wilson.py     noyau de Wilson, SmithWilsonCurve
   evaluation.py               référence (ParBootstrapCurve), zones, diagnostic, LOO, rugosité, stabilité
-  report.py                   figures, CSV, RESULTATS.md
+  report.py                   figures, CSV, RESULTATS.md (France)
+  europe.py                   analyse des 10 pays, décomposition benchmark, spreads, prime verte
   __main__.py                 ligne de commande
 zcurve_quantlib/              VERSION QUANTLIB (même découpage, aucun import de zcurve)
-  marche.py                   QLMarket : obligations QuantLib, quotes, helpers, set_date
+  marche.py                   QLMarket : obligations QuantLib (échéanciers candidats, jumeaux), quotes,
+                              helpers, set_date, références par pays
   courbes.py                  Courbe : enveloppe d'un YieldTermStructure
   methodes.py                 bootstraps, FittedBondDiscountCurve, optimisations, registre METHODES
   evaluation.py               filtre, référence QuantLib, LOO, observateur, tableau des optimisations
-  rapport.py, __main__.py
+  rapport.py, europe.py, __main__.py
 scripts/comparer_versions.py  seul endroit qui importe les deux versions
-results/, results_quantlib/   sorties générées (ne pas éditer à la main)
+results/, results_quantlib/   sorties générées (ne pas éditer à la main), dont europe/ (10 pays)
 docs/                         cette documentation + résumés
-tests/                        test_zcurve.py (26 tests), test_quantlib.py (21 tests)
+tests/                        test_zcurve.py, test_quantlib.py (71 tests)
 ```
 
 **Ajouter une méthode** (version maison) : écrire une fonction `fit(market, **options) -> FitResult` qui
@@ -887,19 +1241,31 @@ rapports, la validation croisée et les comparaisons. Même principe côté Quan
   ($0 < d < 1$, $d(0) = 1$, taux entre 2 et 7 %), les méthodes lissées ajustent à moins de 10 bp, la
   calibration Svensson optimisée a des paramètres admissibles ;
 * QuantLib : le patron observateur met bien à jour la courbe quand on change de date ;
+* multi-pays : lecture des 10 références ; reproduction du coupon couru et du rendement publiés pour chaque pays
+  dans les deux versions ; BTP semestriel avec premier coupon court ; Schatz à premier coupon long ; jumeaux verts ;
+  jour ouvré suivant (30/04/2028 → 02/05/2028) ; taux pair semestriel ; McCulloch maison = `CubicBSplinesFitting`
+  sur un marché à paiements ajustés (Espagne) ; le filtre ne touche pas aux marchés propres ni aux titres
+  centenaires autrichiens ;
 * objectif : la méthode recommandée de chaque version reste sous 10 bp de la référence sur 1-30 ans.
 
 ---
 
-## 12. Limites et pistes d'amélioration
+## 13. Limites et pistes d'amélioration
 
 * **Partie courte** : ajouter des BTF, ou un ancrage monétaire (€STR), comme instruments zéro-coupon. Avec
   la structure actuelle, il suffirait de les ajouter à la matrice des flux (un seul flux de 100).
 * **Effet coupon / convexité** : plutôt que d'exclure les OAT à coupon bas, on pourrait modéliser
   explicitement leur prime (terme de convexité dépendant de la volatilité, ou spread fonction du coupon).
 * **Comparaison benchmark exacte** : connaître la liste des titres benchmark Reuters permettrait de comparer
-  le rendement modèle de **chaque** benchmark à sa cotation, au lieu d'un taux pair au ténor nominal.
+  le rendement modèle de **chaque** benchmark à sa cotation, au lieu d'un taux pair au ténor nominal. La
+  décomposition du § 10 le fait de façon approchée ; la règle « émission la plus récente » ne suffit pas à
+  retrouver les benchmarks.
+* **Information croisée entre pays** : les courbes sont calibrées pays par pays. Une modélisation conjointe
+  (courbe allemande + spread lisse par pays) aiderait les petits marchés (17 titres irlandais) et les zones peu
+  peuplées.
 * **Bid / mid** : la référence est cotée bid ; un écart systématique de 0,5 à 2 bp en provient.
+* **Filtre QuantLib** : le remplacer par un filtre à pénalité de courbure (comme côté maison) ou par
+  `ExponentialSplinesFitting` pour qu'il cesse d'écarter l'obligation centenaire autrichienne.
 * **Smith-Wilson** : un UFR et un « point de dernière liquidité » adaptés (ou une calibration sur des
   swaps) le rendraient pertinent pour l'extrapolation très longue.
 * **Lissage temporel** : utiliser la courbe de la veille comme a priori (pénalité de variation) stabiliserait
@@ -907,7 +1273,7 @@ rapports, la validation croisée et les comparaisons. Même principe côté Quan
 
 ---
 
-## 13. Glossaire
+## 14. Glossaire
 
 | Terme | Définition |
 |---|---|
@@ -935,7 +1301,7 @@ rapports, la validation croisée et les comparaisons. Même principe côté Quan
 
 ---
 
-## 14. Références
+## 15. Références
 
 * Nelson, C. R., Siegel, A. F. (1987). *Parsimonious Modeling of Yield Curves*. Journal of Business, 60(4).
 * Svensson, L. E. O. (1994). *Estimating and Interpreting Forward Interest Rates: Sweden 1992–1994*. NBER WP 4871.

@@ -323,11 +323,12 @@ def write_markdown(path, res, summ, diag, stab, recommended, excl_days):
     ex = pd.DataFrame(res["excluded"]["filtre"])
     L.append(f"* **complet** : {len(res['markets'][res['date']])} OAT.\n"
              f"* **filtre** : {len(res['markets'][res['date']]) - len(ex)} OAT ; exclusion statistique itérative "
-             "(z-score robuste > 3 sur les résidus d'une spline de régression), **sans utiliser la référence** :\n")
+             "(z-score robuste > 3 et écart > 4 bp aux résidus d'une spline de lissage), **sans utiliser la référence** :\n")
     L.append(_md_table(ex, "{:.2f}"))
-    L.append("\nLes titres écartés sont tous des OAT à coupon bas (≤ 1,75 %) qui cotent « cher » par rapport aux "
-             "titres voisins : effet coupon / convexité et prime de liquidité bien connus sur les titres "
-             "anciens à faible coupon.\n")
+    if len(ex):
+        L.append(f"\nLes titres écartés sont des OAT à coupon bas (≤ {ex.Coupon.max():.2f} %) qui cotent « cher » par "
+                 "rapport aux titres voisins : effet coupon / convexité et prime de liquidité bien connus sur les "
+                 "titres anciens à faible coupon.\n")
     L.append("![résidus](figures/06_residus.png)\n")
 
     L.append("## 3. Synthèse des méthodes\n")

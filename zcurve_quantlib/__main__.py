@@ -45,7 +45,7 @@ def cmd_courbe(a):
 
 def cmd_comparer(a):
     m = QLMarket(a.fichier, a.pays)
-    ref = load_reference(a.reference)
+    ref = load_reference(a.reference, a.pays)
     rz = E.courbe_reference_zc(m, ref)
     rows = []
     for U in ([a.univers] if a.univers else E.UNIVERS):
@@ -59,6 +59,11 @@ def cmd_comparer(a):
                          **{f"max|pair-ref| {k}": v for k, v in E.max_zone(cmp).items()}})
     with pd.option_context("display.float_format", "{:.1f}".format, "display.width", 250):
         print(pd.DataFrame(rows).to_string(index=False))
+
+
+def cmd_europe(a):
+    from .europe import build
+    build(a.sortie, a.donnees, a.reference, a.date_ref, loo=not a.sans_loo)
 
 
 def cmd_rapport(a):
@@ -96,6 +101,14 @@ def main(argv=None):
     r.add_argument("--recommandee", default=DEFAUT, choices=list(M.METHODES))
     r.add_argument("--sans-loo", action="store_true")
     r.set_defaults(f=cmd_rapport)
+    e = sp.add_parser("europe", help="analyse multi-pays -> results_quantlib/europe/")
+    e.add_argument("--sortie", default="results_quantlib/europe")
+    e.add_argument("--donnees", default="data/raw")
+    e.add_argument("--reference", default="data/raw/Curve_1.xlsx")
+    e.add_argument("--date-ref", default="2026-12-04")
+    e.add_argument("--sans-loo", action="store_true")
+    e.set_defaults(f=cmd_europe)
+
     a = p.parse_args(argv)
     a.f(a)
 

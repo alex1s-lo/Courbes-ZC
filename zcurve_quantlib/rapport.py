@@ -294,7 +294,7 @@ def ecrire_markdown(path, res, synth, opt, boot, hist, temps, rec):
          "La référence (`0#FRBMK=`) est une courbe de **rendements d'OAT benchmark** (voir le rapport de la "
          "version maison, section 1) : la comparaison principale est **taux pair modèle − référence**.\n",
          "## 1. Univers\n",
-         f"Filtre statistique (résidus `CubicBSplinesFitting`, z-score robuste > 3, extrémités protégées) : "
+         f"Filtre statistique (résidus `CubicBSplinesFitting`, z-score robuste > 3 et écart > 4 bp, extrémités protégées) : "
          f"{len(res['exclues']['filtre'])} OAT exclues.\n",
          _md(pd.DataFrame(res["exclues"]["filtre"]), "{:.2f}"),
          "\n## 2. Synthèse des méthodes\n",

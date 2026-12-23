@@ -8,17 +8,28 @@ soient directement comparables ([COMPARAISON_VERSIONS.md](COMPARAISON_VERSIONS.m
 
 | Élément | Objet QuantLib |
 |---|---|
-| Échéancier des coupons | `ql.Schedule` annuel, généré à rebours depuis l'échéance |
+| Échéancier des coupons | `ql.Schedule` annuel ou semestriel (BTP), généré à rebours depuis l'échéance ; premier coupon court (date de début) ou long (`firstDate`), choisi d'après le coupon couru publié |
+| Paiements (IT, ES) | `paymentConvention = ql.Following` : jour ouvré TARGET suivant |
 | Base des coupons / coupon couru | `ActualActual(ISMA)` — reproduit `AccruedInterest` du fichier à 5·10⁻⁶ près |
 | Date de règlement | J+2 ouvrés calendrier `TARGET` (`FixedRateBond(settlementDays=2)`) — 14/12 pour la cotation du jeudi 10/12 |
 | Rendement, duration | `ql.BondFunctions.bondYield`, `ql.BondFunctions.duration` |
-| Prix de marché | un `SimpleQuote` par OAT dans un `BondHelper` |
+| Prix de marché | un `SimpleQuote` par titre dans un `BondHelper` (Bunds verts jumeaux retirés) |
 | Valorisation modèle | `DiscountingBondEngine` sur la courbe |
 | Courbe | `YieldTermStructure` (base des temps ACT/365F, comme la version maison) |
 
 Un point de convention : l'OAT `FR0014018OI0` (3,25 % févr. 2032) a été émise en mai 2026 mais court
 un coupon depuis le 25/02/2026 ; l'échéancier démarre donc à l'anniversaire de coupon précédant la
 première date de règlement (sinon QuantLib calcule un premier coupon court et un couru faux).
+
+## 10 pays · `zcurve_quantlib/europe.py`
+
+`uv run zcurve-ql europe` applique les 10 méthodes aux 10 pays de `Curve_1.xlsx`
+([results_quantlib/europe/RESULTATS_EUROPE.md](../results_quantlib/europe/RESULTATS_EUROPE.md)). Rendements et
+coupons courus du fichier reproduits dans chaque pays ; rendements identiques à ceux de la version maison à 0,01 bp
+près. Meilleure méthode hors échantillon sur les 10 pays : `ql_svensson_spread_bsplines` (LOO moyen 2,72 bp),
+suivie de près par `ql_exponential_splines` (2,86 bp, < 10 bp de la référence dans 9 pays sur 10). Le filtre
+(`CubicBSplinesFitting` + seuil de 4 bp) écarte encore l'obligation centenaire autrichienne, faute de flexibilité
+au très long terme.
 
 ## Méthodes (10)
 

@@ -46,17 +46,20 @@ class Courbe:
         t0, t1 = np.maximum(t - h, 1e-6), t + h
         return (np.log(self.df(t0)) - np.log(self.df(t1))) / (t1 - t0)
 
-    def par(self, T):
-        """Taux pair d'une obligation à coupon annuel d'échéance T (même définition que la version maison)."""
+    def par(self, T, freq: int = 1):
+        """Taux pair d'une obligation d'échéance T à coupon de fréquence ``freq``, en taux annuel
+        équivalent (même définition que la version maison)."""
         T = np.atleast_1d(np.asarray(T, float))
         out = np.empty_like(T)
+        p = 1.0 / freq
         for i, x in enumerate(T):
-            if x <= 1.0:
+            if x <= p:
                 out[i] = self.zero(x)[0]
                 continue
-            ts = x - np.arange(int(np.ceil(x - 1e-9)))[::-1]
+            ts = x - p * np.arange(int(np.ceil(x / p - 1e-9)))[::-1]
             ts = ts[ts > 1e-9]
-            out[i] = (1 - self.df(x)[0]) / (self.df(ts).sum() - (1 - ts[0]))
+            c = (1 - self.df(x)[0]) / (self.df(ts).sum() * p - (p - ts[0]))
+            out[i] = c if freq == 1 else (1 + c / freq) ** freq - 1
         return out
 
     def table(self, tenors=None):

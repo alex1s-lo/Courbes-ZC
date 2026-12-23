@@ -60,13 +60,19 @@ Méthode réglementaire EIOPA (Solvabilité II) : P(t) = e^{−ωt} + Σ ζj Σi
 
 ## Univers d'obligations · `zcurve/selection.py`
 
-* `complet` : les 52 OAT.
-* `filtre` : exclusion **statistique** itérative (z-score robuste médiane/MAD > 3 sur les résidus d'une spline de régression), sans regarder la référence. Les extrémités (plus courte et plus longue OAT) sont protégées : elles portent seules l'information sur leur segment. Au 04/12/2026, 6 OAT sont écartées, toutes à **coupon bas (0,5 % à 1,75 %)** : leur rendement est 5 à 15 bp sous celui des voisines (effet coupon/convexité, prime de rareté des titres anciens).
+* `complet` : tous les titres du pays (52 OAT).
+* `filtre` : exclusion **statistique** itérative, sans regarder la référence : un titre est retiré si son résidu à une spline de lissage (λ = 1) a un z-score robuste (médiane/MAD) > 3 **et** s'écarte de plus de 4 bp de la médiane. Les extrémités (plus courte et plus longue maturité) sont protégées : elles portent seules l'information sur leur segment. Au 04/12/2026, 4 OAT sont écartées, toutes à **coupon bas (0,5 % à 0,75 %)** : leur rendement est 5 à 15 bp sous celui des voisines (effet coupon/convexité, prime de rareté des titres anciens). Le seuil de 4 bp et la spline de lissage (au lieu de la spline de régression de McCulloch) viennent de l'analyse multi-pays : l'ancien filtre retirait 4 titres autrichiens dont l'obligation centenaire (écart dû au modèle, pas au titre), et un z-score seul signalait du bruit de 2 à 3 bp sur les marchés très propres (Allemagne, Finlande).
 
 ## Évaluation · `zcurve/evaluation.py`
 
 1. **Ajustement en échantillon** : écart de rendement actuariel exact (YTM modèle − YTM marché).
 2. **Validation croisée leave-one-out** : chaque OAT (hors extrémités) est retirée, la courbe recalibrée, l'erreur mesurée sur le titre retiré. C'est **le** critère qui départage un ajustement exact (qui « apprend » le bruit) d'un vrai modèle.
-3. **Rugosité du forward** : RMS de f''(t) sur 1-30 ans.
+3. **Rugosité du forward** : RMS de f''(t) sur 1-30 ans (ou jusqu'au dernier titre s'il a moins de 30 ans).
 4. **Comparaison à la référence** — voir la section dédiée du README : la référence étant une courbe de *rendements de titres*, on compare le **taux pair** du modèle (et, en complément, le ZC du modèle au ZC implicite de la référence), par zone (extrapolation < 1 an, cœur 1-30 ans, extrapolation 50 ans).
 5. **Stabilité** sur les 5 dates disponibles.
+
+La spline de lissage choisit λ par validation croisée en 5 blocs **entrelacés par maturité** (déterministe, chaque bloc couvre toute la courbe).
+
+## Autres pays · `zcurve/europe.py`
+
+Mêmes méthodes appliquées aux 10 pays de `Curve_1.xlsx` (FR, DE, IT, ES, PT, AT, BE, FI, IE, NL) : voir `results/europe/RESULTATS_EUROPE.md` et la section 10 de `docs/DOCUMENTATION.md`.

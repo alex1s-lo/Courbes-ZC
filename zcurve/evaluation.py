@@ -37,20 +37,22 @@ class ParBootstrapCurve(ZeroCurve):
       DF(n) = (1 - c_n Σ_{i<n} DF(i)) / (1 + c_n) ; interpolation linéaire des ZC continus.
     """
 
-    def __init__(self, tenors, rates_pct, name="reference_zc_implicite"):
+    def __init__(self, tenors, rates_pct, name="reference_zc_implicite", freq: int = 1):
         T = np.asarray(tenors, float)
         r = np.asarray(rates_pct, float) / 100
         self.name = name
         short = T < 1
-        n_max = int(np.ceil(T.max()))
-        grid = np.arange(1, n_max + 1, dtype=float)
+        p = 1.0 / freq
+        grid = np.arange(1, int(np.ceil(T.max() / p)) + 1) * p
         par = np.interp(grid, T[~short], r[~short])
+        par = freq * ((1 + par) ** (1 / freq) - 1)      # taux annuel -> coupon nominal
         dfs = []
         for c in par:
-            dfs.append((1 - c * sum(dfs)) / (1 + c))
+            dfs.append((1 - c * p * sum(dfs)) / (1 + c * p))
         dfs = np.array(dfs)
-        nodes = np.concatenate([T[short], grid])
-        z = np.concatenate([np.log1p(r[short]), -np.log(dfs) / grid])
+        keep = grid >= 1 - 1e-9
+        nodes = np.concatenate([T[short], grid[keep]])
+        z = np.concatenate([np.log1p(r[short]), (-np.log(dfs) / grid)[keep]])
         self.nodes, self.zc = nodes, z
 
     def df(self, t):
@@ -70,8 +72,8 @@ def zone_of(T, t_min_bond, t_max_bond):
 def compare_to_reference(curve: ZeroCurve, ref: pd.DataFrame, market: BondMarket) -> pd.DataFrame:
     T = ref["T"].values
     r = ref["Taux_%"].values
-    ref_zc = ParBootstrapCurve(T, r)
-    par = curve.par(T) * 100
+    ref_zc = ParBootstrapCurve(T, r, freq=getattr(market, "frequency", 1))
+    par = curve.par(T, getattr(market, "frequency", 1)) * 100
     zc = curve.zero(T) * 100
     zc_ref = ref_zc.zero(T) * 100
     return pd.DataFrame({

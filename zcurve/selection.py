@@ -6,10 +6,19 @@ Deux univers sont proposés et comparés systématiquement :
 
 ``filtre``   : exclusion **statistique** des obligations aberrantes, sans jamais regarder la
                courbe de référence. Procédure itérative :
-               1. on ajuste une courbe lisse et flexible (spline de régression McCulloch) ;
+               1. on ajuste une courbe lisse et flexible (spline de lissage pénalisée, λ = 1) ;
                2. on calcule l'écart de rendement de chaque titre ;
                3. on retire le titre dont l'écart robuste |e - médiane| / (1,4826·MAD) est le
-                  plus grand s'il dépasse ``k`` (3 par défaut) ; on recommence.
+                  plus grand s'il dépasse ``k`` (3 par défaut) **et** dont l'écart absolu à la
+                  médiane dépasse ``min_bp`` (4 bp) ; on recommence.
+
+               Version 1 (données françaises seules) : spline de régression McCulloch et pas de
+               seuil absolu. Les données des 10 pays ont montré ses deux défauts : avec des nœuds
+               aux quantiles des échéances, McCulloch sous-ajuste le très long terme des marchés où
+               les titres courts dominent (AT : le filtre éliminait l'obligation centenaire 2117,
+               écart de −24 bp dû au modèle) ; sans seuil absolu, sur un marché très propre (DE, FI, IE) le z-score
+               désignait des écarts de 2-3 bp, de l'ordre du bruit de cotation. L'ancienne règle
+               reste disponible (``fitter="mcculloch", min_bp=0``).
                C'est l'approche habituelle des banques centrales (BCE, Fed GSW, BdF), qui
                écartent les titres dont le prix reflète autre chose que la courbe des taux
                (liquidité, effet coupon / convexité des titres à coupon très bas, etc.).
@@ -32,7 +41,8 @@ def robust_z(e):
     return (e - med) / max(mad, 1e-6)
 
 
-def outlier_filter(market: BondMarket, k: float = 3.0, max_iter: int = 20, keep_ends: bool = True):
+def outlier_filter(market: BondMarket, k: float = 3.0, min_bp: float = 4.0, fitter: str = "spline",
+                   max_iter: int = 25, keep_ends: bool = True):
     """Retourne (marché filtré, liste des ISIN exclus avec leur z-score)."""
     from .methods import splines
 
@@ -40,10 +50,11 @@ def outlier_filter(market: BondMarket, k: float = 3.0, max_iter: int = 20, keep_
     excluded = []
     for _ in range(max_iter):
         sub = market.subset(keep)
-        res = splines.fit_mcculloch(sub)
+        res = (splines.fit_mcculloch(sub) if fitter == "mcculloch"
+               else splines.fit_smoothing_spline(sub, lam=1.0))
         e = res.yield_errors_bp
         z = robust_z(e)
-        cand = np.abs(z)
+        cand = np.where(np.abs(e - np.median(e)) > min_bp, np.abs(z), 0.0)
         if keep_ends:
             cand[[0, -1]] = 0.0
         j = int(np.argmax(cand))

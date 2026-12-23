@@ -1,0 +1,11 @@
+Pays,N_titres,Frequence,Echeanciers,Jumeaux_retires,Ecart_couru_max
+FR,52,1,regulier 52,0,4.9315068602062695e-06
+DE,58,1,"regulier 47, long 11",8,4.794520555018167e-06
+IT,94,2,"regulier 93, court 1",0,4.999999998478444e-06
+ES,53,1,"regulier 51, court 2",0,4.7945205507299304e-06
+PT,20,1,"regulier 19, long 1",0,4.9315068396671435e-06
+AT,32,1,"regulier 30, long 2",0,4.794520555684301e-06
+BE,35,1,regulier 35,0,4.794520547024561e-06
+FI,26,1,"regulier 25, court 1",0,4.520547951358811e-06
+IE,17,1,regulier 17,0,4.931506851324485e-06
+NL,24,1,"regulier 23, court 1",0,4.794520539253e-06

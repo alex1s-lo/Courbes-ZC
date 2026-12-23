@@ -59,7 +59,7 @@ class SplineDiscountCurve(ZeroCurve):
 
 
 def fit_mcculloch(market: BondMarket, n_knots: int | None = None, **_) -> FitResult:
-    t_max = market.maturities.max() + 1e-6
+    t_max = max(market.maturities.max(), market.times.max()) + 1e-6  # dernier flux (paiement ajusté IT/ES)
     n = len(market)
     if n_knots is None:
         n_knots = max(2, int(round(np.sqrt(n))) - 2)  # nb de nœuds intérieurs (≈ √n paramètres)
@@ -150,20 +150,24 @@ def _fit_spline(market, knots, lam_level, beta0=None):
 
 
 def default_knots(market: BondMarket):
-    t_max = market.maturities.max() + 1e-6
+    t_max = max(market.maturities.max(), market.times.max()) + 1e-6  # dernier flux (paiement ajusté IT/ES)
     inner = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 23, 26, 30, 35, 40]
     # pas de nœud avant la première échéance : aucune donnée ne contraindrait la courbe
     inner = [x for x in inner if market.maturities.min() + 0.25 < x < t_max - 0.5]
     return _clamped_knots(inner, t_max)
 
 
-def choose_lambda_cv(market: BondMarket, grid=(0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100), n_folds=5, seed=0):
-    """Choix de λ par validation croisée K-fold (erreur hors échantillon en rendement)."""
+def choose_lambda_cv(market: BondMarket, grid=(0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100), n_folds=5):
+    """Choix de λ par validation croisée K-fold (erreur hors échantillon en rendement).
+
+    Blocs **entrelacés par maturité** (titres classés par échéance, le k-ième bloc prend un titre sur K) :
+    chaque bloc couvre toute la courbe et le choix est déterministe. Avec des blocs tirés au hasard
+    (version 1), un bloc pouvait vider un segment peu peuplé (obligations centenaires autrichiennes) :
+    le λ choisi sautait d'un bout à l'autre de la grille d'un jour à l'autre (Autriche : 0,01 puis 100)."""
     knots = default_knots(market)
-    rng = np.random.default_rng(seed)
-    idx = np.arange(len(market))
+    idx = np.arange(len(market))            # titres déjà classés par échéance
     inner = idx[1:-1]                       # on garde toujours les extrémités pour éviter l'extrapolation
-    folds = np.array_split(rng.permutation(inner), n_folds)
+    folds = [inner[k::n_folds] for k in range(n_folds)]
     scores = {}
     for lam in grid:
         errs = []

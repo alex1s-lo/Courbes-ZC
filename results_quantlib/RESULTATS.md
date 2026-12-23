@@ -8,7 +8,7 @@ La référence (`0#FRBMK=`) est une courbe de **rendements d'OAT benchmark** (vo
 
 ## 1. Univers
 
-Filtre statistique (résidus `CubicBSplinesFitting`, z-score robuste > 3, extrémités protégées) : 6 OAT exclues.
+Filtre statistique (résidus `CubicBSplinesFitting`, z-score robuste > 3 et écart > 4 bp, extrémités protégées) : 6 OAT exclues.
 
 | ISIN | Coupon | Maturite_ans | Ecart_bp | z_robuste |
 |---|---|---|---|---|
@@ -25,26 +25,26 @@ Filtre statistique (résidus `CubicBSplinesFitting`, z-score robuste > 3, extré
 
 | Univers | Methode | N | Fit_RMSE_bp | LOO_RMSE_bp | Rugosite_fwd | Ref_pair_1-30A_max_bp | Ref_pair_1-30A_rmse_bp | Ref_ZC_1-30A_max_bp | Ref_pair_<1A_max_bp | Ref_pair_50A_bp | Temps_calibration_s |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| complet | ql_bootstrap_linear_zero | 52 | 0.00 | 4.00 | 37356.02 | 12.01 | 4.38 | 16.91 | 56.44 | 9.11 | 0.00 |
+| complet | ql_bootstrap_linear_zero | 52 | 0.00 | 4.00 | 37356.02 | 12.01 | 4.38 | 16.91 | 56.44 | 9.11 | 0.01 |
 | complet | ql_bootstrap_flat_forward | 52 | 0.00 | 4.51 | 37334.08 | 12.05 | 4.36 | 17.01 | 56.44 | 12.40 | 0.00 |
 | complet | ql_bootstrap_natural_cubic | 52 | 0.00 | 4.57 | 7871.47 | 12.86 | 4.34 | 18.42 | 56.00 | 7.52 | 0.05 |
-| complet | ql_bootstrap_monotone_cubic | 52 | 0.00 | 3.82 | 22466.63 | 12.76 | 4.38 | 18.41 | 56.44 | 3.14 | 0.05 |
-| complet | ql_bootstrap_kruger | 52 | 0.00 | 3.48 | 32483.52 | 12.58 | 4.37 | 18.06 | 56.44 | 5.33 | 0.00 |
-| complet | ql_nelson_siegel | 52 | 9.03 | 6.96 | 2.62 | 17.77 | 6.87 | 35.63 | 17.20 | 34.70 | 0.19 |
-| complet | ql_svensson | 52 | 6.92 | 7.26 | 2.07 | 15.28 | 5.41 | 28.79 | 30.19 | 27.24 | 0.79 |
-| complet | ql_cubic_bsplines | 52 | 4.24 | 5.79 | 2.94 | 11.22 | 5.37 | 13.88 | 37.42 | 32.80 | 0.52 |
-| complet | ql_exponential_splines | 52 | 4.23 | 6.36 | 2.74 | 10.80 | 5.42 | 13.34 | 36.48 | -6.99 | 0.37 |
-| complet | ql_svensson_spread_bsplines | 52 | 4.55 | 5.42 | 3.87 | 11.94 | 5.56 | 14.71 | 36.28 | 33.05 | 1.03 |
+| complet | ql_bootstrap_monotone_cubic | 52 | 0.00 | 3.82 | 22466.63 | 12.76 | 4.38 | 18.41 | 56.44 | 3.14 | 0.04 |
+| complet | ql_bootstrap_kruger | 52 | 0.00 | 3.48 | 32483.52 | 12.58 | 4.37 | 18.06 | 56.44 | 5.33 | 0.01 |
+| complet | ql_nelson_siegel | 52 | 9.03 | 6.96 | 2.62 | 17.77 | 6.87 | 35.63 | 17.20 | 34.70 | 0.15 |
+| complet | ql_svensson | 52 | 6.92 | 7.26 | 2.07 | 15.28 | 5.41 | 28.79 | 30.19 | 27.24 | 0.91 |
+| complet | ql_cubic_bsplines | 52 | 4.24 | 5.79 | 2.94 | 11.22 | 5.37 | 13.88 | 37.42 | 32.80 | 0.59 |
+| complet | ql_exponential_splines | 52 | 4.23 | 6.36 | 2.74 | 10.80 | 5.42 | 13.34 | 36.48 | -6.99 | 0.42 |
+| complet | ql_svensson_spread_bsplines | 52 | 4.55 | 5.42 | 3.87 | 11.94 | 5.56 | 14.71 | 36.28 | 33.05 | 0.84 |
 | filtre | ql_bootstrap_linear_zero | 46 | 0.00 | 3.25 | 32978.80 | 7.03 | 2.99 | 8.08 | 56.44 | 10.12 | 0.00 |
 | filtre | ql_bootstrap_flat_forward | 46 | 0.00 | 3.91 | 32863.26 | 6.93 | 2.95 | 7.99 | 56.44 | 13.39 | 0.00 |
-| filtre | ql_bootstrap_natural_cubic | 46 | 0.00 | 6.11 | 7640.81 | 15.18 | 4.88 | 24.34 | 56.00 | 7.65 | 0.04 |
-| filtre | ql_bootstrap_monotone_cubic | 46 | 0.00 | 3.36 | 19812.23 | 6.59 | 2.86 | 7.62 | 56.44 | 3.99 | 0.05 |
+| filtre | ql_bootstrap_natural_cubic | 46 | 0.00 | 6.11 | 7640.81 | 15.18 | 4.88 | 24.34 | 56.00 | 7.65 | 0.03 |
+| filtre | ql_bootstrap_monotone_cubic | 46 | 0.00 | 3.36 | 19812.23 | 6.59 | 2.86 | 7.62 | 56.44 | 3.99 | 0.03 |
 | filtre | ql_bootstrap_kruger | 46 | 0.00 | 2.97 | 29147.45 | 6.34 | 2.86 | 7.09 | 56.44 | 6.17 | 0.00 |
-| filtre | ql_nelson_siegel | 46 | 9.14 | 4.97 | 2.76 | 16.35 | 7.29 | 34.21 | 13.82 | 35.07 | 0.10 |
-| filtre | ql_svensson | 46 | 5.20 | 4.82 | 2.13 | 9.75 | 4.24 | 21.84 | 26.90 | 24.80 | 0.61 |
-| filtre | ql_cubic_bsplines | 46 | 1.83 | 2.23 | 2.69 | 9.31 | 3.83 | 11.31 | 36.05 | 34.04 | 0.34 |
-| filtre | ql_exponential_splines | 46 | 1.73 | 2.64 | 2.76 | 8.82 | 3.82 | 10.68 | 33.37 | 1.15 | 0.24 |
-| filtre | ql_svensson_spread_bsplines | 46 | 2.29 | 2.99 | 3.67 | 10.95 | 4.09 | 13.68 | 34.66 | 34.40 | 1.00 |
+| filtre | ql_nelson_siegel | 46 | 9.14 | 4.97 | 2.76 | 16.35 | 7.29 | 34.21 | 13.82 | 35.07 | 0.09 |
+| filtre | ql_svensson | 46 | 5.20 | 4.82 | 2.13 | 9.75 | 4.24 | 21.84 | 26.90 | 24.80 | 0.44 |
+| filtre | ql_cubic_bsplines | 46 | 1.83 | 2.23 | 2.69 | 9.31 | 3.83 | 11.31 | 36.05 | 34.04 | 0.28 |
+| filtre | ql_exponential_splines | 46 | 1.73 | 2.64 | 2.76 | 8.82 | 3.82 | 10.68 | 33.37 | 1.15 | 0.14 |
+| filtre | ql_svensson_spread_bsplines | 46 | 2.29 | 2.99 | 3.67 | 10.95 | 4.09 | 13.68 | 34.66 | 34.40 | 0.76 |
 
 ![écarts](figures/03_ecarts_reference.png)
 
@@ -113,16 +113,16 @@ Filtre statistique (résidus `CubicBSplinesFitting`, z-score robuste > 3, extré
 
 | Methode | Calibration | RMSE_bp | Max_bp | ZC_80A_% | Admissible | Temps_s | Iterations_QL |
 |---|---|---|---|---|---|---|---|
-| ql_nelson_siegel | QuantLib par défaut | 5.63 | 16.47 | -4.33 | NON | 0.54 | 4174 |
+| ql_nelson_siegel | QuantLib par défaut | 5.63 | 16.47 | -4.33 | NON | 0.61 | 4174 |
 | ql_nelson_siegel | optimisée | 9.14 | 24.89 | 3.09 | oui | 0.11 | 161 |
 | ql_svensson | QuantLib par défaut | 4.10 | 17.83 | -4.72 | NON | 1.92 | 12089 |
-| ql_svensson | optimisée | 5.20 | 14.55 | 0.83 | oui | 0.64 | 197 |
-| ql_cubic_bsplines | QuantLib par défaut | 1.95 | 4.77 | 4.11 | oui | 1.42 | 1990 |
-| ql_cubic_bsplines | optimisée | 1.83 | 4.70 | 4.15 | oui | 0.32 | 451 |
-| ql_exponential_splines | QuantLib par défaut | 5.40 | 28.67 | 2.39 | oui | 0.38 | 2344 |
-| ql_exponential_splines | optimisée | 1.73 | 4.79 | 1.19 | oui | 0.18 | 839 |
-| ql_svensson_spread_bsplines | QuantLib par défaut | 2.41 | 6.85 | 4.24 | NON | 2.30 | 645 |
-| ql_svensson_spread_bsplines | optimisée | 2.29 | 5.45 | 4.18 | oui | 0.95 | 416 |
+| ql_svensson | optimisée | 5.20 | 14.55 | 0.83 | oui | 0.73 | 197 |
+| ql_cubic_bsplines | QuantLib par défaut | 1.95 | 4.77 | 4.11 | oui | 1.85 | 1990 |
+| ql_cubic_bsplines | optimisée | 1.83 | 4.70 | 4.15 | oui | 0.43 | 451 |
+| ql_exponential_splines | QuantLib par défaut | 5.40 | 28.67 | 2.39 | oui | 0.48 | 2344 |
+| ql_exponential_splines | optimisée | 1.73 | 4.79 | 1.19 | oui | 0.24 | 839 |
+| ql_svensson_spread_bsplines | QuantLib par défaut | 2.41 | 6.85 | 4.24 | NON | 2.74 | 645 |
+| ql_svensson_spread_bsplines | optimisée | 2.29 | 5.45 | 4.18 | oui | 1.09 | 416 |
 
 ![opt](figures/05_optimisations.png)
 
@@ -142,8 +142,8 @@ La cubique naturelle n'est calculable qu'en bootstrap global. La convexe-monoton
 
 | Courbe | Observateur_s | Reconstruction_s |
 |---|---|---|
-| ql_bootstrap_kruger | 0.03 | 0.03 |
-| ql_cubic_bsplines | 6.96 | 2.00 |
+| ql_bootstrap_kruger | 0.02 | 0.02 |
+| ql_cubic_bsplines | 4.94 | 1.20 |
 
 Pour un bootstrap, l'observateur est gratuit et automatique. Pour une courbe ajustée, il est **plus lent** : QuantLib relance alors son simplexe générique (depuis la solution de la veille), alors que la reconstruction explicite profite de la résolution exacte des moindres carrés. L'observateur reste utile pour la cohérence (aucune courbe ne peut rester « en retard » sur les prix).
 

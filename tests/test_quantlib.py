@@ -82,3 +82,21 @@ def test_recommandee_moins_de_10bp(market, ref):
     r = M.fit("ql_cubic_bsplines", market, idx)
     cmp = E.comparer_reference(r, ref, E.courbe_reference_zc(market, ref))
     assert np.abs(cmp.loc[cmp.Zone == E.ZONE_COEUR, "Ecart_pair_bp"]).max() < 10
+
+
+@pytest.mark.parametrize("pays", ["DE", "IT", "ES", "AT", "NL"])
+def test_conventions_quantlib_multi_pays(pays):
+    """Semestriel, coupons courts/longs (``firstDate``), paiements Following : QuantLib reproduit le fichier."""
+    m = QLMarket(ROOT / "data/raw/EGB_Constits_261204.csv", pays)
+    assert np.abs(m.accrued - m.file_accrued).max() < 1e-3
+    assert np.abs(m.ytm * 100 - m.file_yield).max() < 0.0015
+
+
+def test_quantlib_bund_long_et_jumeaux():
+    m = QLMarket(ROOT / "data/raw/EGB_Constits_261204.csv", "DE")
+    assert m.schedule_kind["DE000BU22155"] == "long" and len(m.twins) == 8
+
+
+def test_reference_quantlib_multi_pays():
+    it = load_reference(ROOT / "data/raw/Curve_1.xlsx", "IT")
+    assert len(it) == 19 and "0#ITBMK=" in it.attrs["description"]

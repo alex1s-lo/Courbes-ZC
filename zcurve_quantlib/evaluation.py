@@ -4,7 +4,8 @@ Même protocole que la version maison (voir ``zcurve/evaluation.py`` pour la dis
 nature de la référence), mais tout est calculé avec des objets QuantLib :
   * ZC implicite de la référence : bootstrap QuantLib (``PiecewiseLogLinearDiscount``) de
     ``DepositRateHelper`` (< 1 an) et de ``FixedRateBondHelper`` au pair (≥ 1 an) ;
-  * filtre statistique : résidus d'une ``CubicBSplinesFitting`` (équivalent McCulloch) ;
+  * filtre statistique : résidus d'une ``CubicBSplinesFitting`` (équivalent McCulloch), z robuste > 3
+    et écart > 4 bp ;
   * stabilité : **une seule** courbe QuantLib par méthode, recalculée automatiquement quand on
     change la date et les quotes (patron observateur).
 """
@@ -18,21 +19,26 @@ import QuantLib as ql
 
 from . import methodes as M
 from .courbes import Courbe
-from .marche import BOND_DC, CALENDAR, CURVE_DC, QLMarket
+from .marche import BOND_DC, CALENDAR, CURVE_DC, QL_FREQ, QLMarket
 
 ZONE_COURT, ZONE_COEUR, ZONE_LONG = "court <1A (extrapolé)", "coeur 1A-30A", "très long 50A (extrapolé)"
 UNIVERS = ("complet", "filtre")
 
 
 # ------------------------------------------------------------------------ sélection
-def filtre_statistique(market: QLMarket, k: float = 3.0, max_iter: int = 20):
+def filtre_statistique(market: QLMarket, k: float = 3.0, min_bp: float = 4.0, max_iter: int = 25):
+    """Retrait itératif du titre de plus grand z-score robuste s'il dépasse ``k`` et si son écart
+    à la médiane dépasse ``min_bp`` (seuil absolu ajouté avec les données multi-pays : sur un
+    marché très propre, le z-score seul désigne des écarts de 2-3 bp, du bruit de cotation).
+    Courbe de référence du filtre : ``CubicBSplinesFitting`` (QuantLib n'a pas de spline de
+    lissage pénalisée, utilisée par le filtre de la version maison)."""
     keep = np.arange(len(market))
     exclues = []
     for _ in range(max_iter):
         e = M.fit_cubic_bsplines(market, keep).yield_errors_bp
         med = np.median(e)
         z = (e - med) / max(1.4826 * np.median(np.abs(e - med)), 1e-6)
-        cand = np.abs(z)
+        cand = np.where(np.abs(e - med) > min_bp, np.abs(z), 0.0)
         cand[[0, -1]] = 0.0          # extrémités protégées
         j = int(np.argmax(cand))
         if cand[j] <= k:
@@ -65,11 +71,13 @@ def courbe_reference_zc(market: QLMarket, ref: pd.DataFrame) -> Courbe:
             T = CURVE_DC.yearFraction(settle, mat)
             zcb = ql.ZeroCouponBond(2, CALENDAR, 100.0, mat, ql.Unadjusted, 100.0, settle)
             helpers.append(ql.BondHelper(ql.QuoteHandle(ql.SimpleQuote(100 / (1 + rate) ** T)), zcb))
-        else:            # ≥ 1 an : obligation à coupon annuel ``rate`` cotant le pair
-            sch = ql.Schedule(settle, mat, ql.Period(ql.Annual), CALENDAR, ql.Unadjusted,
+        else:            # ≥ 1 an : obligation au pair, coupon de la fréquence du marché (annuel, semestriel)
+            f = getattr(market, "frequency", 1)
+            sch = ql.Schedule(settle, mat, ql.Period(QL_FREQ[f]), CALENDAR, ql.Unadjusted,
                               ql.Unadjusted, ql.DateGeneration.Backward, False)
+            cpn = f * ((1 + rate) ** (1 / f) - 1)       # taux annuel -> coupon nominal
             helpers.append(ql.FixedRateBondHelper(ql.QuoteHandle(ql.SimpleQuote(100.0)), 2, 100.0, sch,
-                                                  [rate], BOND_DC, ql.Unadjusted))
+                                                  [cpn], BOND_DC, ql.Unadjusted))
     ts = ql.PiecewiseLogLinearDiscount(settle, helpers, CURVE_DC)
     return Courbe(ts, "reference_zc_implicite")
 
@@ -78,7 +86,7 @@ def comparer_reference(res: M.ResultatQL, ref: pd.DataFrame, ref_zc: Courbe) -> 
     m = res.market
     T = ref["T"].values
     tmax = m.maturities[res.idx].max()
-    par = res.courbe.par(T) * 100
+    par = res.courbe.par(T, getattr(m, "frequency", 1)) * 100
     zc = res.courbe.zero(T) * 100
     zr = ref_zc.zero(T) * 100
     return pd.DataFrame({
